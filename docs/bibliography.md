@@ -2,11 +2,11 @@
 
 The outside sources the project has consulted, with the facts taken from each and the files that use them. Add to it whenever a new source is consulted (see `CLAUDE.md`): an entry under its first letter, headed by first author and year, with the full reference, links, the facts taken and the files that use them.
 
-**What was checked (January 2027):** that each source exists, by matching its citation against Crossref, OpenAlex, arXiv or a web search. **The sources were not read**, so no fact here has been checked against its source. The facts are as the repository states them. Open-access links come from those indexes and were not all opened.
+**What was checked (January 2027):** that each source exists, by matching its citation against Crossref, OpenAlex, arXiv or a web search. **The sources were not read**, so no fact here has been checked against its source, but for some of sprint 16e's: where a *Note* says a page was opened or a figure looked up, that much was. The facts are as the repository states them. Open-access links come from those indexes and were not all opened.
 
 Entry status, where it isn't plain "found": **likely** means a fitting record, but the citation in the repository is too thin to be sure it is the one meant; **not found**; **not a single source**.
 
-503 entries: 435 found, 49 likely, 2 not found, 17 not a single source; 292 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
+574 entries: 503 found, 52 likely, 2 not found, 17 not a single source; 345 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
 
 ## 0-9
 
@@ -115,6 +115,16 @@ Record: <https://doi.org/10.1006/icar.2001.6664>
 - Galileo measured Callisto's moment of inertia (gravity data): its interior has only partly separated into rock and ice.
 
 Used in: `planning/notes/body-diversity.md`, `src/generation/systems/solarReference.ts`
+
+### Anderson 2011
+
+Anderson, Johnson, Korth et al. (2011). The Global Magnetic Field of Mercury from MESSENGER Orbital Observations. Science 333, 1859-1862.
+
+Record: <https://doi.org/10.1126/science.1211001>
+
+- Mercury's field on its magnetic equator is 0.195 µT, some 12 times less than the game's law gives.
+
+Used in: `src/generation/systems/analogues.test.ts`, `src/generation/systems/evolution/fieldStrength.ts`
 
 ### Andrews 2013
 
@@ -327,6 +337,30 @@ Record: <https://doi.org/10.1038/ngeo2189>
 
 Used in: `planning/notes/body-diversity.md`, `planning/sprint-16c.md`, `src/generation/systems/giantImpacts.ts`
 
+### ASTM G173
+
+ASTM International. G173-03, Standard Tables for Reference Solar Spectral Irradiances: Direct Normal and Hemispherical on 37° Tilted Surface.
+
+Record: <https://store.astm.org/g0173-03r20.html>
+
+*Note:* Sold by ASTM: its page was seen, not its tables, so the sums were not redone.
+
+- The Sun's measured light above the air is 153, 168 and 206 W/m² in the game's red, green and blue: 4, 6 and 8% more than a black body's of its temperature (sums over the bands made for the game).
+
+Used in: `planning/sprint-16e.md`, `src/model/sensing/light.ts`
+
+### astropy LogStretch
+
+The Astropy Collaboration. astropy.visualization.LogStretch (documentation).
+
+Open access: <https://docs.astropy.org/en/stable/api/astropy.visualization.LogStretch.html>
+
+*Note:* Page opened, and these figures seen on it. See also SAOImage DS9.
+
+- The log stretch of a picture is log(a x + 1) / log(a + 1), with a = 1,000 by default.
+
+Used in: `src/model/sensing/stretch.ts`
+
 ### Atreya 1978
 
 Atreya, S. K.; Donahue, T. M.; Kuhn, W. R. (1978). Evolution of a Nitrogen Atmosphere on Titan. Science 201, 611-613.
@@ -420,6 +454,20 @@ Record: <https://doi.org/10.1016/j.icarus.2008.07.004>
 - How far an icy moon separates into rock and ice depends on how fast it formed, which decides how much accretion heat it kept; Callisto's state limits how slowly it formed (slow growth left it undifferentiated).
 
 Used in: `planning/notes/body-diversity.md`, `planning/sprint-16c.md`, `src/generation/systems/evolution/state.ts`
+
+### Baylor 1979
+
+Baylor, Lamb, Yau (1979). Responses of retinal rods to single photons. Journal of Physiology 288, 613-634.
+
+Open access: <https://pmc.ncbi.nlm.nih.gov/articles/PMC1281447/pdf/jphysiol00752-0614.pdf> · Record: <https://doi.org/10.1113/jphysiol.1979.sp012716>
+
+**Likely.** The repo gives only "Baylor 1979".
+
+*Note:* The figure was taken from Manasseh 2013, which cites a Baylor 1979. That this is the paper it means was not checked.
+
+- An eye uses 0.03 to 0.06 of the photons that enter it.
+
+Used in: `src/foundation/content/telescopes.ts`
 
 ### Bennett 2014
 
@@ -650,6 +698,28 @@ Open access: <https://maths-people.anu.edu.au/~brent/pub/pub011.html>
 
 Used in: `docs/architecture.md`, `src/foundation/math/roots.ts`
 
+### Breza 2025
+
+Breza, Nixon, Kempton (2025). Not All Sub-Neptune Exoplanets Have Magma Oceans. Astrophysical Journal Letters 993, L46.
+
+Open access: <https://arxiv.org/abs/2509.20429> · Record: <https://doi.org/10.3847/2041-8213/ae0c07>
+
+- Not every sub-Neptune keeps molten rock under its hydrogen.
+
+Used in: `src/generation/systems/evolution/onceMolten.ts`
+
+### Brown 2013
+
+Brown, Baliber, Bianco et al. (2013). Las Cumbres Observatory Global Telescope Network. Publications of the Astronomical Society of the Pacific 125, 1031-1055.
+
+Open access: <https://arxiv.org/abs/1305.2437> · Record: <https://doi.org/10.1086/673168>
+
+*Note:* These figures were looked up in the arXiv version, which was not read through. Its table 3 has 26.4′.
+
+- The 1 m telescopes are f/8 (nominal), and their Sinistro camera takes in 26.6′ at 0.387″ a pixel.
+
+Used in: `src/foundation/content/telescopes.ts`
+
 ### Budyko 1969
 
 Budyko, M. I. (1969). The effect of solar radiation variations on the climate of the Earth. Tellus 21, 611-619.
@@ -677,8 +747,9 @@ Burrows, A.; Liebert, J. (1993). The science of brown dwarfs. Reviews of Modern 
 Record: <https://doi.org/10.1103/revmodphys.65.301>
 
 - Describes how a giant planet cools with age.
+- A giant's own heat goes as M^2.64 t^−1.3 as it cools.
 
-Used in: `src/model/surface/aurora.ts`
+Used in: `src/generation/systems/evolution/fieldStrength.ts`, `src/model/surface/aurora.ts`
 
 ## C
 
@@ -965,6 +1036,26 @@ Record: <https://doi.org/10.1029/jb091ib03p03533>
 
 Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/model/surface/lavaWear.ts`
 
+### Christensen 2004
+
+Christensen, Jakosky, Kieffer et al. (2004). The Thermal Emission Imaging System (THEMIS) for the Mars 2001 Odyssey Mission. Space Science Reviews 110, 85-130.
+
+Record: <https://doi.org/10.1023/b:spac.0000021008.16305.94>
+
+- One set of mirrors can serve for both visible light and heat, to 14.9 µm, as in THEMIS.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### Christensen 2006
+
+Christensen, U. R. (2006). A deep dynamo generating Mercury's magnetic field. Nature 444, 1056-1058.
+
+Open access: <https://resolver.sub.uni-goettingen.de/purl?gro-2/65564> · Record: <https://doi.org/10.1038/nature05342>
+
+- Mercury's field is so weak because its dynamo is buried under a part of the core that doesn't stir.
+
+Used in: `docs/guides/generator.md`, `src/generation/systems/evolution/fieldStrength.ts`
+
 ### Christensen 2009
 
 Christensen, U. R.; Holzwarth, V.; Reiners, A. (2009). Energy flux determines magnetic field strength of planets and stars. Nature 457, 167-169.
@@ -972,8 +1063,45 @@ Christensen, U. R.; Holzwarth, V.; Reiners, A. (2009). Energy flux determines ma
 Record: <https://doi.org/10.1038/nature07626>
 
 - A gas giant's magnetic field strength follows from the heat (energy flux) it gives off.
+- The law: B² / 2μ₀ = 0.63 ρ^⅓ (F q)^⅔ inside a dynamo, with q the heat flow and F the share of it that can do work; 3.5 times less at the dynamo's top. It holds for rocky planets, giants and stars alike, whatever their spin.
 
-Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/model/surface/aurora.ts`
+Used in: `docs/guides/generator.md`, `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `planning/sprint-16e.md`, `src/generation/systems/evolution/fieldStrength.ts`, `src/model/surface/aurora.ts`
+
+### Chrome Storage Buckets
+
+Chrome for Developers. Not all storage is created equal: introducing Storage Buckets (blog post).
+
+Open access: <https://developer.chrome.com/docs/web-platform/storage-buckets>
+
+*Note:* Page opened, and these figures seen on it. See also WICG Storage Buckets.
+
+- Storage buckets are in Chromium browsers from version 122 on, and each can be cleared without the others.
+
+Used in: `planning/sprint-16e.md`, `src/app/store/surfaceDb.ts`
+
+### Chromium quota database
+
+The Chromium Authors. storage/browser/quota/quota_database.h (source code).
+
+Open access: <https://raw.githubusercontent.com/chromium/chromium/main/storage/browser/quota/quota_database.h>
+
+*Note:* The comment on that function was seen; that `persist()` marks only the default bucket was not.
+
+- `GetBucketsForEviction` chooses what to clear bucket by bucket, and passes over those marked persistent: so `navigator.storage.persist()`, which marks the default bucket, covers no other.
+
+Used in: `planning/sprint-16e.md`, `src/app/store/surfaceDb.ts`
+
+### CIE 191
+
+CIE (2010). CIE 191:2010, Recommended System for Mesopic Photometry Based on Visual Performance. ISBN 978 3 901906 88 6.
+
+Record: <https://cie.co.at/publications/recommended-system-mesopic-photometry-based-visual-performance>
+
+*Note:* Sold by the CIE. The two constants and the range were matched in search results of papers that quote them, not in the report.
+
+- Daylight sight's share in dim light L (cd/m²) is 0.767 + 0.3334 log₁₀ L: none under 0.005 cd/m² and all over 5.
+
+Used in: `src/model/sensing/eye.ts`
 
 ### CIE 1931
 
@@ -984,8 +1112,9 @@ Open access: <https://cie.co.at/datatable/cie-1931-colour-matching-functions-2-d
 **Not a single source.** A standard; the link is the official CIE data table.
 
 - Standard colour matching functions, used to turn spectra into colour (including the colour of glowing hot ground as a black body) and, in approximate form, to turn albedos by filter into red, green and blue with sunlight as white.
+- How well an eye in good light sees each wavelength (V, the second of the three functions) is 1 at its best, 555 nm.
 
-Used in: `docs/guides/world-rendering.md`, `src/model/surface/glow.ts`, `src/model/surface/paint.ts`
+Used in: `docs/guides/world-rendering.md`, `src/model/sensing/light.ts`, `src/model/surface/heat.ts`, `src/model/surface/paint.ts`
 
 ### CIECAM02
 
@@ -997,8 +1126,9 @@ Open access: <https://repository.rit.edu/other/143>
 
 - Model of how an eye adapts to an even colour cast (adaptation 0.69 of the way), so plain ground on airless worlds looks nearly grey.
 - The degree of chromatic adaptation is 0.8 (1 − e^(−(L + 42)/92)/3.6) in a dark room before a screen, with L the adapting field luminance, about 20 cd/m^2.
+- The same degree, by the light an eye at a telescope is used to, in place of the fixed 20 cd/m².
 
-Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/model/surface/paint.ts`
+Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/model/sensing/eye.ts`, `src/model/surface/paint.ts`
 
 ### Clanton 2016
 
@@ -1160,6 +1290,16 @@ Record: <https://doi.org/10.1016/j.epsl.2010.06.039>
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/evolution/deposits/rules/history.ts`
 
+### Davies 2010
+
+Davies, Davies (2010). Earth's surface heat flux. Solid Earth 1, 5-24.
+
+Open access: <https://se.copernicus.org/articles/1/5/2010/se-1-5-2010.pdf> · Record: <https://doi.org/10.5194/se-1-5-2010>
+
+- The Earth gives off 46 TW of its own heat.
+
+Used in: `src/generation/systems/evolution/fieldStrength.ts`
+
 ### de Pater 2018
 
 de Pater, Renner, Showalter et al. (2018). The Rings of Neptune. In Planetary Ring Systems (Cambridge Univ. Press), 112-124.
@@ -1246,7 +1386,7 @@ Open access: <https://archive.org/download/crossref-pre-1909-scholarly-works/10.
 
 - Hot gas shines a dull red from near 800 K up.
 
-Used in: `src/model/surface/kinds/giant.ts`
+Used in: `src/model/surface/heat.ts`, `src/model/surface/kinds/giant.ts`
 
 ### Dressing 2010
 
@@ -1351,8 +1491,9 @@ Record: <https://doi.org/10.1016/j.epsl.2008.03.062>
 - A magma ocean breathes out a thick early atmosphere of tens to hundreds of bar of CO2 and steam, which is how early Mars could be warm and wet before losing its air.
 - A body that melted through starts under thick CO2 (modelled as 50 bar per Earth mass of rock and iron times g/R^2).
 - A new planet's magma ocean freezes in less than some 5 to 10 million years outside the runaway greenhouse's reach.
+- A magma ocean is 98% solid in under 5 million years on an Earth or a Mars, however deep it was.
 
-Used in: `planning/sprint-15.md`, `src/generation/systems/evolution/episodes.ts`, `src/generation/systems/evolution/state.ts`
+Used in: `planning/sprint-15.md`, `src/generation/systems/evolution/episodes.ts`, `src/generation/systems/evolution/onceMolten.ts`, `src/generation/systems/evolution/state.ts`
 
 ### Elvis 2014
 
@@ -1424,6 +1565,18 @@ Open access: <https://arxiv.org/abs/1202.6328> · Record: <https://doi.org/10.10
 - Small planets near 3:2 crowd between period ratios 1.505 and 1.520.
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/migration.ts`
+
+### Fairchild 1995
+
+Fairchild, Reniff (1995). Time course of chromatic adaptation for color-appearance judgments. Journal of the Optical Society of America A 12, 824-833.
+
+Record: <https://doi.org/10.1364/josaa.12.000824>
+
+*Note:* Taken from Rinner 2000, not from the paper itself.
+
+- An eye gets used to a colour cast in two parts: half in about a second, the rest with a half-life of some 30 s.
+
+Used in: `src/model/sensing/eye.ts`
 
 ### Fang 2010
 
@@ -1788,6 +1941,16 @@ Record: <https://doi.org/10.1038/nature12163>
 
 Used in: `planning/notes/look-16c.md`, `src/generation/systems/evolution/episodes.ts`
 
+### Hand & Chyba 2007
+
+Hand, Chyba (2007). Empirical constraints on the salinity of the europan ocean and implications for a thin ice shell. Icarus 189, 424-438.
+
+Record: <https://doi.org/10.1016/j.icarus.2007.02.002>
+
+- Of the salt in Europa's ocean, only that it is over 1 g to the kg is known.
+
+Used in: `src/generation/systems/analogues.test.ts`
+
 ### Hand 2007
 
 Hand, Carlson, Chyba (2007). Energy, Chemical Disequilibrium, and Geological Constraints on Europa. Astrobiology 7, 1006-1022.
@@ -2136,6 +2299,18 @@ Open access: <https://syrte.obspm.fr/IAU_resolutions/Res_IAU2012_B2.pdf> · Reco
 
 Used in: `docs/guides/math.md`, `src/foundation/math/units.ts`
 
+### IAU 2015
+
+Mamajek, Prša, Torres et al. (2015). IAU 2015 Resolution B3 on Recommended Nominal Conversion Constants for Selected Solar and Planetary Properties.
+
+Open access: <https://arxiv.org/abs/1510.07674>
+
+*Note:* Published in full as Prša et al. (2016), for which see the entry IAU.
+
+- The Sun's nominal light of every wavelength at 1 AU is 1,361 W/m².
+
+Used in: `src/model/sensing/light.ts`
+
 ### Ida 2004
 
 Ida, S. & Lin, D.N.C. (2004). Toward a Deterministic Model of Planetary Formation. I. A Desert in the Mass and Semimajor Axis Distributions of Extrasolar Planets. ApJ 604, 388.
@@ -2280,6 +2455,18 @@ Record: <https://doi.org/10.1029/2019gl082252>
 - Metal thought to be an impactor's core lies under the Moon's South Pole-Aitken basin.
 
 Used in: `src/generation/systems/evolution/deposits/rules/facts.ts`
+
+### Jiang 2021
+
+Jiang, Fairchild (2021). Preliminary Result on the Direct Assessment of Perceptible Simultaneous Luminance Dynamic Range. Journal of Imaging Science and Technology 65, 050401.
+
+Record: <https://doi.org/10.2352/J.ImagingSci.Technol.2021.65.5.050401>
+
+**Likely.** The repo gives only the authors and the year; they also gave a conference paper that year (29th Color and Imaging Conference).
+
+- An eye used to one light tells some 3.3 factors of ten apart.
+
+Used in: `src/model/sensing/eye.ts`
 
 ### Johnson 1979
 
@@ -2448,6 +2635,18 @@ Used in: `docs/architecture.md`, `docs/guides/scenarios.md`, `planning/notes/mil
 
 ## K
 
+### Kalloniatis (Webvision)
+
+Kalloniatis, Luu. Light and Dark Adaptation. In: Webvision: The Organization of the Retina and Visual System.
+
+Open access: <https://www.ncbi.nlm.nih.gov/books/NBK11525/>
+
+*Note:* The page would not open from here; the figures were matched in search results.
+
+- After some forty minutes in the dark an eye sees as little as 1e-5 cd/m².
+
+Used in: `src/model/sensing/eye.ts`
+
 ### Kamata 2019
 
 Kamata, S., Nimmo, F., Sekine, Y. et al. (2019). Pluto’s ocean is capped and insulated by gas hydrates. Nature Geoscience 12, 407.
@@ -2563,6 +2762,16 @@ Record: <https://doi.org/10.1126/science.289.5483.1340>
 
 Used in: `src/generation/systems/solarReference.ts`
 
+### Kivelson 2002
+
+Kivelson, Khurana, Volwerk (2002). The Permanent and Inductive Magnetic Moments of Ganymede. Icarus 157, 507-522.
+
+Open access: <https://ntrs.nasa.gov/api/citations/20020044825/downloads/20020044825.pdf> · Record: <https://doi.org/10.1006/icar.2002.6834>
+
+- Ganymede's own field on its magnetic equator is 719 nT.
+
+Used in: `src/generation/systems/analogues.test.ts`
+
 ### Kleine 2009
 
 Kleine, T., Touboul, M., Bourdon, B. et al. (2009). Hf-W chronology of the accretion and early evolution of asteroids and terrestrial planets. Geochim. Cosmochim. Acta 73, 5150.
@@ -2582,6 +2791,16 @@ Record: <https://doi.org/10.1126/science.209.4453.271>
 - Ice's thermal conductivity is inversely proportional to its temperature.
 
 Used in: `src/generation/systems/evolution/processes.ts`
+
+### Knauth 1998
+
+Knauth (1998). Salinity history of the Earth's early ocean. Nature 395, 554-555.
+
+Record: <https://doi.org/10.1038/26879>
+
+- The Earth's oldest seas may have been up to twice as salty as today's.
+
+Used in: `src/generation/systems/evolution/salt.ts`
 
 ### Knoll 2003
 
@@ -2735,6 +2954,16 @@ Open access: <https://pmc.ncbi.nlm.nih.gov/articles/PMC5495263/pdf/pnas.20170446
 
 Used in: `src/generation/systems/smallBodies.ts`
 
+### Kunkel 2010
+
+Kunkel, Reinhard (2010). A reassessment of the simultaneous dynamic range of the human visual system. Proceedings of the 7th Symposium on Applied Perception in Graphics and Visualization (APGV), 17-24.
+
+Open access: <https://dl.acm.org/doi/pdf/10.1145/1836248.1836251> · Record: <https://doi.org/10.1145/1836248.1836251>
+
+- An eye used to one light tells some 3.7 factors of ten apart.
+
+Used in: `src/model/sensing/eye.ts`
+
 ## L
 
 ### Lainey 2009
@@ -2758,6 +2987,18 @@ Open access: <https://doi.org/10.1038/s41586-023-06975-9>
 - Mimas probably has a subsurface ocean under its ice.
 
 Used in: `planning/notes/look-16c.md`, `src/generation/systems/solarReference.ts`
+
+### Lamb 1981
+
+Lamb (1981). The involvement of rod photoreceptors in dark adaptation. Vision Research 21, 1773-1782.
+
+Record: <https://doi.org/10.1016/0042-6989(81)90211-x>
+
+**Likely.** The repo gives only the author and the year.
+
+- An eye's sight of the dark comes back in a straight line in factors of ten over time.
+
+Used in: `src/model/sensing/eye.ts`
 
 ### Lambrechts 2014
 
@@ -2827,6 +3068,40 @@ Open access: <https://arxiv.org/abs/1803.07521> · Record: <https://doi.org/10.3
 
 Used in: `src/generation/scenarios/data/background.ts`
 
+### Lay 2008
+
+Lay, Hernlund, Buffett (2008). Core-mantle boundary heat flow. Nature Geoscience 1, 25-32.
+
+Record: <https://doi.org/10.1038/ngeo.2007.44>
+
+- 5 to 15 TW come out of the Earth's core (the game takes 12).
+
+Used in: `src/generation/systems/evolution/fieldStrength.ts`
+
+### LCO 1-meter specifications
+
+Las Cumbres Observatory. 1-meter Specifications.
+
+Open access: <https://lco.global/observatory/telescopes/1m0/1m-spec/>
+
+*Note:* Page opened, and this seen on it. It gives no focal ratio.
+
+- The mirrors of its 1 m telescopes are of aluminium under quartz.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### LCO Sinistro
+
+Las Cumbres Observatory. Sinistro.
+
+Open access: <https://lco.global/observatory/instruments/sinistro/>
+
+*Note:* Page opened. It gives the field as 26.5′ square; 26.6′, as the game has, is from Brown 2013.
+
+- The Sinistro camera has 15 µm pixels of 0.389″, which makes its telescope f/7.95 (worked out for the game).
+
+Used in: `src/foundation/content/telescopes.ts`
+
 ### LCROSS
 
 Colaprete, A., Schultz, P., Heldmann, J. et al. (2010). Detection of Water in the LCROSS Ejecta Plume. Science 330, 463.
@@ -2838,6 +3113,16 @@ Record: <https://doi.org/10.1126/science.1186986>
 - Water ice is 5.6% of the regolith found in a cold lunar polar crater.
 
 Used in: `src/generation/systems/evolution/deposits/rules/ices.ts`
+
+### Lebrun 2013
+
+Lebrun, Massol, Chassefière et al. (2013). Thermal evolution of an early magma ocean in interaction with the atmosphere. Journal of Geophysical Research: Planets 118, 1155-1176.
+
+Open access: <https://hal.science/hal-00799240v1/document> · Record: <https://doi.org/10.1002/jgre.20068>
+
+- Water can rain out 0.1 to 10 million years after a world was molten.
+
+Used in: `src/generation/systems/evolution/onceMolten.ts`
 
 ### Lehmann 2014
 
@@ -2865,6 +3150,16 @@ Open access: <https://onlinelibrary.wiley.com/doi/pdfdirect/10.1029/2002JE001917
 - Impacts strew paler highland ground over airless lunar maria: about a fifth in 3.3 billion years.
 
 Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/model/surface/lavaWear.ts`
+
+### Li 2018
+
+Li, Jiang, West et al. (2018). Less absorbed solar energy and more internal heat for Jupiter. Nature Communications 9, 3709.
+
+Open access: <https://www.nature.com/articles/s41467-018-06107-2.pdf> · Record: <https://doi.org/10.1038/s41467-018-06107-2>
+
+- Jupiter gives off 7.485 W/m² of its own heat.
+
+Used in: `src/generation/systems/evolution/fieldStrength.ts`
 
 ### Lidov 1962
 
@@ -2933,6 +3228,16 @@ Open access: <https://iopscience.iop.org/article/10.1086/375492/pdf> · Record: 
 - Icy bodies' chondritic rock kept the potassium Earth's mantle lost, giving about 15% more radiogenic heat per kg.
 
 Used in: `src/generation/systems/evolution/processes.ts`
+
+### Lodders 2023
+
+Lodders, Fegley (2023). Solar System abundances and condensation temperatures of the halogens fluorine, chlorine, bromine, and iodine. Geochemistry 83, 125957.
+
+Open access: <https://arxiv.org/abs/2301.03674> · Record: <https://doi.org/10.1016/j.chemer.2023.125957>
+
+- CI meteorites hold 717 ± 110 parts per million of chlorine and CM ones 310 to 470.
+
+Used in: `src/generation/systems/evolution/salt.ts`
 
 ### Lommel-Seeliger law
 
@@ -3066,6 +3371,18 @@ Used in: `planning/notes/body-diversity.md`
 
 ## M
 
+### Madhusudhan 2012
+
+Madhusudhan, Burrows (2012). Analytic Models for Albedos, Phase Curves, and Polarization of Reflected Light from Exoplanets. The Astrophysical Journal 747, 25.
+
+Open access: <https://arxiv.org/abs/1112.4476> · Record: <https://doi.org/10.1088/0004-637x/747/1/25>
+
+*Note:* The repo cites only the arXiv number.
+
+- A matt (Lambert) ball's light at a phase α is (sin α + (π − α) cos α) / π of that when full, which is two thirds of its reflectance.
+
+Used in: `src/model/sensing/light.ts`
+
 ### Maier 2011
 
 Maier, Groves (2011). Temporal and spatial controls on the formation of magmatic PGE and Ni-Cu deposits. Mineralium Deposita 46, 841-857.
@@ -3131,6 +3448,18 @@ Open access: <https://arxiv.org/abs/1809.07374> · Record: <https://doi.org/10.1
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/disk.ts`
 
+### Manasseh 2013
+
+Manasseh, de Balthasar, Sanguinetti et al. (2013). Retinal and post-retinal contributions to the quantum efficiency of the human eye revealed by electrical neuroimaging. Frontiers in Psychology 4, 845.
+
+Open access: <https://pmc.ncbi.nlm.nih.gov/articles/PMC3831599/> · Record: <https://doi.org/10.3389/fpsyg.2013.00845>
+
+*Note:* The repo cites only the PMC number.
+
+- Gives the 0.03 to 0.06 of Baylor 1979 for the share of photons that an eye uses.
+
+Used in: `src/foundation/content/telescopes.ts`
+
 ### Marchi 2013
 
 Marchi, Chapman, Fassett et al. (2013). Global resurfacing of Mercury 4.0-4.1 billion years ago by heavy bombardment and volcanism. Nature 499, 59-61.
@@ -3178,6 +3507,16 @@ Open access: <https://escholarship.org/uc/item/68n582hp> · Record: <https://doi
 - Plankton hold 0.8 to 1.5% phosphorus by dry weight.
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/evolution/deposits/rules/history.ts`
+
+### Marty 2018
+
+Marty, Avice, Bekaert et al. (2018). Salinity of the Archaean oceans from analysis of fluid inclusions in quartz. Comptes Rendus Geoscience 350, 154-163.
+
+Open access: <https://comptes-rendus.academie-sciences.fr/geoscience/item/10.1016/j.crte.2017.12.002.pdf> · Record: <https://doi.org/10.1016/j.crte.2017.12.002>
+
+- The Earth's oldest seas were about as salty as today's.
+
+Used in: `src/generation/systems/evolution/salt.ts`
 
 ### Matsuo 2025
 
@@ -3237,6 +3576,19 @@ Record: <https://doi.org/10.2307/j.ctv27tct5m.33>
 - From its number of craters, Venus's surface buries craters within 0.3 to 0.8 Gyr.
 
 Used in: `src/generation/systems/evolution/craters.ts`
+
+### MDN storage quotas
+
+MDN Web Docs. Storage quotas and eviction criteria.
+
+Open access: <https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria>
+
+*Note:* Page opened; the figures were not compared one by one.
+
+- When the disk runs low a browser may clear a site's whole storage, unless it was asked to keep it. Firefox then asks the player; Chromium browsers and Safari decide by how much the site is used.
+- A site may fill 60% of the disk in Chrome and Safari; in Firefox, the smaller of 10% of the disk and 10 GiB.
+
+Used in: `planning/notes/16e-sizes.md`, `planning/sprint-16e.md`, `src/app/store/keepSaves.ts`
 
 ### Meeus
 
@@ -3502,6 +3854,18 @@ Open access: <https://arxiv.org/abs/1510.04542> · Record: <https://doi.org/10.1
 
 Used in: `docs/guides/world-rendering.md`, `src/generation/systems/evolution/capEdge.ts`, `src/model/surface/climate.ts`
 
+### NAOJ TMT
+
+National Astronomical Observatory of Japan. TMT (Thirty Meter Telescope).
+
+Open access: <https://www.nao.ac.jp/en/telescopes/tmt/>
+
+*Note:* Page opened, and these figures seen on it.
+
+- The Thirty Meter Telescope: 30 m, a combined focal length of 450 m (so f/15), 0.31 to 28 µm.
+
+Used in: `src/foundation/content/telescopes.ts`
+
 ### NASA 3D Resources
 
 NASA. NASA 3D Resources (GitHub repository).
@@ -3532,6 +3896,30 @@ Open access: <https://science.nasa.gov/solar-system/asteroids/facts/>
 - There are 1.1 to 1.9 million main-belt asteroids over 1 km in diameter.
 
 Used in: `src/generation/scenarios/data/belts.ts`
+
+### NASA Cassini ISS
+
+NASA. Imaging Science Subsystem (ISS).
+
+Open access: <https://science.nasa.gov/mission/cassini/spacecraft/cassini-orbiter/imaging-science-subsystem/>
+
+*Note:* Page opened, and these figures seen on it.
+
+- Cassini's wide-angle camera: 200 mm at f/3.5, 3.5° square, from 380 nm.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### NASA Hubble optics
+
+NASA. Optics (Hubble's design).
+
+Open access: <https://science.nasa.gov/mission/hubble/observatory/design/optics/>
+
+*Note:* Page opened, and these figures seen on it.
+
+- Hubble's mirrors are kept at 21 °C.
+
+Used in: `src/foundation/content/telescopes.ts`
 
 ### NASA LOLA
 
@@ -3638,6 +4026,18 @@ Open access: <https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html>
 
 Used in: `planning/sprint-16b.md`, `src/generation/scenarios/CLAUDE.md`, `src/generation/scenarios/data/rings.ts`
 
+### NASA Roman technical parameters
+
+NASA Goddard Space Flight Center. Observatory - Technical (Roman Space Telescope).
+
+Open access: <https://science.nasa.gov/mission/roman-space-telescope/observatory-technical/>
+
+*Note:* Page opened, and these figures seen on it.
+
+- Roman: 2.4 m, f/7.9, mirrors at 265 K.
+
+Used in: `src/foundation/content/telescopes.ts`
+
 ### NASA shape models
 
 NASA shape models of Eros, Itokawa, Steins, Lutetia, Phobos and comet 67P.
@@ -3647,6 +4047,30 @@ NASA shape models of Eros, Itokawa, Steins, Lutetia, Phobos and comet 67P.
 - Heights of lumps on six real minor bodies were measured from them.
 
 Used in: `planning/sprint-16d.md`
+
+### NASA Webb fact sheet
+
+NASA. Fact Sheet (James Webb Space Telescope).
+
+Open access: <https://science.nasa.gov/mission/webb/fact-sheet/>
+
+*Note:* Page opened, and these figures seen on it.
+
+- Webb: a 6.5 m mirror, and 0.6 to 28.5 µm.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### NASA Webb temperature
+
+NASA (2022). Is Webb at Its Final Temperature? (blog post, 21 April 2022).
+
+Open access: <https://science.nasa.gov/blogs/webb/2022/04/21/is-webb-at-its-final-temperature/>
+
+*Note:* Page opened, and these figures seen on it.
+
+- Webb's main mirrors are at 34.4 to 54.5 K behind its sunshield.
+
+Used in: `src/foundation/content/telescopes.ts`
 
 ### Nature Geoscience ngeo1147
 
@@ -4015,6 +4439,18 @@ Record: <https://doi.org/10.1016/0019-1035(89)90052-3>
 
 Used in: `planning/notes/look-16c.md`, `src/generation/systems/evolution/processes.ts`
 
+### Olkin 2021
+
+Olkin, Levison, Vincent et al. (2021). Lucy Mission to the Trojan Asteroids: Instrumentation and Encounter Concept of Operations. The Planetary Science Journal 2, 172.
+
+Open access: <https://arxiv.org/abs/2104.04575> · Record: <https://doi.org/10.3847/psj/abf83f>
+
+*Note:* The figure was looked up in the arXiv version, which was not read through. The repo first gave this number as Levison et al. 2021, another paper.
+
+- The infrared detector of Lucy's L'Ralph is cooled to about 100 K by a radiator alone.
+
+Used in: `src/foundation/content/telescopes.ts`
+
 ### Olson 2006
 
 Olson, Christensen (2006). Dipole moment scaling for convection-driven planetary dynamos. Earth and Planetary Science Letters 250, 561-571.
@@ -4023,7 +4459,7 @@ Record: <https://doi.org/10.1016/j.epsl.2006.08.008>
 
 - A rocky planet's dipole field strength follows core volume and the cube root of the heat driving it (from size, density and spin), not spin rate, unless it turns so slowly that the field tangles (weak) past a local Rossby number of 0.12 (Earth's is about 0.09).
 
-Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/model/surface/aurora.ts`
+Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/generation/systems/evolution/fieldStrength.ts`, `src/model/surface/aurora.ts`
 
 ### Ormel 2018
 
@@ -4083,6 +4519,16 @@ Record: <https://doi.org/10.1089/ast.2009.0360>
 
 Used in: `src/generation/systems/evolution/deposits/rules/history.ts`
 
+### Park 2025
+
+Park, Jacobson, Gomez Casajus et al. (2025). Io's tidal response precludes a shallow magma ocean. Nature 638, 69-73.
+
+Open access: <https://doi.org/10.1038/s41586-024-08442-5> · Record: <https://doi.org/10.1038/s41586-024-08442-5>
+
+- Even Io, the most heated by tides, has no ocean of magma near its surface.
+
+Used in: `src/generation/systems/evolution/onceMolten.ts`
+
 ### Pascucci 2016
 
 Pascucci, Testi, Herczeg et al. (2016). A steeper than linear disk mass-stellar mass scaling relation. The Astrophysical Journal 831, 125.
@@ -4124,6 +4570,16 @@ Open access: <https://arxiv.org/abs/astro-ph/0210589> · Record: <https://doi.or
 - Resonant moon chains formed as moons migrated in the planet's (circumplanetary) disk.
 
 Used in: `planning/notes/body-diversity.md`, `src/generation/systems/resonance.ts`
+
+### Pearl 1991
+
+Pearl, Conrath (1991). The albedo, effective temperature, and energy balance of Neptune, as determined from Voyager data. Journal of Geophysical Research 96, 18921-18930.
+
+Record: <https://doi.org/10.1029/91ja01087>
+
+- Neptune gives off 0.433 W/m² of its own heat.
+
+Used in: `src/generation/systems/evolution/fieldStrength.ts`
 
 ### Perez-Becker 2013
 
@@ -4256,6 +4712,18 @@ Open access: <https://arxiv.org/abs/1811.05191> · Record: <https://doi.org/10.1
 - Most of the Kuiper belt lies between 39.4 and 47.8 AU; it weighs 1.97 × 10^-2 Earth masses (about 0.02) including the 31 largest trans-Neptunian objects.
 
 Used in: `planning/sprint-16b.md`, `src/generation/scenarios/data/belts.ts`, `src/generation/systems/bombardment.ts`
+
+### PlaneWave CDK17
+
+PlaneWave Instruments. CDK17 OTA (product page).
+
+Open access: <https://planewave.com/products/cdk17-ota>
+
+*Note:* Page opened, and these figures seen on it. It now leads to the shop of Observable Space.
+
+- 432 mm, a focal length of 2,939 mm, f/6.8, and a 70 mm image circle.
+
+Used in: `src/foundation/content/telescopes.ts`
 
 ### PMC10266972 (Enceladus phosphate)
 
@@ -4408,8 +4876,20 @@ Open access: <https://arxiv.org/abs/1007.1514> · Record: <https://doi.org/10.10
 *Repo caveat:* checked as right
 
 - Gives a formula for a gas giant's magnetic field strength from its mass, heat and radius.
+- Half of the field at a dynamo's top is a dipole, whose equator has √½ of the mean; 4.8 kG for a Sun is Christensen 2009's law with F = 1.
+- Hydrogen turns to metal in giants from 0.17 of Jupiter's mass up, and deeper in a light one (eq. 2).
 
-Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/model/surface/aurora.ts`
+Used in: `docs/guides/generator.md`, `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/generation/systems/evolution/fieldStrength.ts`, `src/model/surface/aurora.ts`, `src/model/system/magnetism.ts`
+
+### Reinhard 2002
+
+Reinhard, Stark, Shirley et al. (2002). Photographic tone reproduction for digital images. ACM Transactions on Graphics 21, 267-276.
+
+Record: <https://doi.org/10.1145/566654.566575>
+
+- A curve that shows light of any strength on a screen: in proportion for dim light, white for some multiple of the middle one, with the picture's mean shown as middle grey, as in photography.
+
+Used in: `src/model/sensing/eye.ts`
 
 ### Rhines 1975
 
@@ -4469,6 +4949,28 @@ Open access: <https://www.atmos-chem-phys.net/16/15097/2016/acp-16-15097-2016.pd
 - The global mean dust optical depth of the Earth is 0.030 ± 0.010.
 
 Used in: `planning/sprint-16d.md`, `src/model/surface/dust.ts`
+
+### Rieke 2015
+
+Rieke, Ressler, Morrison et al. (2015). The Mid-Infrared Instrument for the James Webb Space Telescope, VII: The MIRI Detectors. Publications of the Astronomical Society of the Pacific 127, 665-674.
+
+Open access: <https://arxiv.org/abs/1508.02362> · Record: <https://doi.org/10.1086/682257>
+
+*Note:* The figure was looked up in the arXiv version, which was not read through. It puts the full well at some 250,000 electrons; the game has the 200,000 of STScI MIRI detectors.
+
+- MIRI's detectors, of arsenic-doped silicon, use 60% of the light from 6 to 12 µm.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### Rinner 2000
+
+Rinner, Gegenfurtner (2000). Time course of chromatic adaptation for color appearance and discrimination. Vision Research 40, 1813-1826.
+
+Record: <https://doi.org/10.1016/s0042-6989(00)00050-x>
+
+- Gives Fairchild 1995's times for getting used to a colour cast.
+
+Used in: `src/model/sensing/eye.ts`
 
 ### Robbins 2012
 
@@ -4569,6 +5071,18 @@ Record: <https://doi.org/10.1086/173407>
 - The Sun's subgiant and red giant branch track, scaled by main-sequence lifetime: subgiant until 0.07 of a lifetime past turnoff, red giant branch to 0.12, tip luminosity about 2,350 solar, tip temperature 3,100 K, about 0.25 solar masses lost.
 
 Used in: `planning/sprint-16b.md`, `src/generation/systems/lateStar.ts`
+
+### SAOImage DS9
+
+Smithsonian Astrophysical Observatory. SAOImage DS9 reference manual: How.
+
+Open access: <https://ds9.si.edu/doc/ref/how.html>
+
+*Note:* Page opened, and these figures seen on it.
+
+- The log scale's exponent is 1,000 by default.
+
+Used in: `src/model/sensing/stretch.ts`
 
 ### Sasaki 2010
 
@@ -4724,6 +5238,16 @@ Record: <https://doi.org/10.1016/0734-743x(87)90069-8>
 
 Used in: `src/generation/systems/impactRate.ts`
 
+### Schneider 2016
+
+Schneider, Vucina, Ah Hee et al. (2016). The Gemini Observatory protected silver coating: ten years in operation. Proceedings of SPIE 9906, 990632.
+
+Record: <https://doi.org/10.1117/12.2233756>
+
+- Gemini's mirrors of protected silver are good from 0.4 µm.
+
+Used in: `src/foundation/content/telescopes.ts`
+
 ### Schorghofer 2008
 
 Schorghofer (2008). The Lifetime of Ice on Main Belt Asteroids. The Astrophysical Journal 682, 697-705.
@@ -4820,6 +5344,18 @@ Record: <https://doi.org/10.1016/0032-0633(68)90124-4>
 
 Used in: `src/model/surface/aurora.ts`
 
+### Shlaer 1937
+
+Shlaer (1937). The relation between visual acuity and illumination. Journal of General Physiology 21, 165-188.
+
+Open access: <https://jgp.rupress.org/content/jgp/21/2/165.full.pdf> · Record: <https://doi.org/10.1085/jgp.21.2.165>
+
+*Note:* Used by way of the curve in Ward Larson 1997.
+
+- The finest lines an eye tells apart, by the light it is used to: some 2 cycles per degree in starlight and 50 in good light.
+
+Used in: `src/model/sensing/eye.ts`
+
 ### Shoemaker 1962
 
 Shoemaker (1962). Interpretation of lunar craters. In Physics and Astronomy of the Moon, 283-359.
@@ -4853,6 +5389,31 @@ Open access: <https://arxiv.org/abs/1103.3101> · Record: <https://doi.org/10.10
 - Away from the equator a hot giant's hot gas lags behind the equatorial jet, giving a chevron-shaped edge.
 
 Used in: `src/model/surface/kinds/giant.ts`
+
+### SI 2019
+
+BIPM (2019). The International System of Units (SI Brochure), 9th edition.
+
+Open access: <https://www.bipm.org/en/publications/si-brochure> · Record: <https://doi.org/10.59161/AUEZ1291>
+
+*Note:* Planck's constant and the candela were seen on pages of NIST and the BIPM; the brochure was not opened. The repo names only "the SI of 2019".
+
+- Exact since 2019: Planck's constant, 6.62607015e-34 J s; the speed of light, 299,792,458 m/s; Boltzmann's constant, 1.380649e-23 J/K.
+- The candela: 683 lumens per watt at 540e12 Hz, near 555 nm.
+
+Used in: `src/model/sensing/light.ts`
+
+### Skidmore 2015
+
+Skidmore, Dell'Antonio, Fukugawa et al. (2015). Thirty Meter Telescope Detailed Science Case: 2015.
+
+Open access: <https://arxiv.org/abs/1505.01195>
+
+*Note:* The figure was looked up in the arXiv version, which was not read through. Its third version is titled "Detailed Science Case 2024".
+
+- The field of its wide-field optical spectrometer is 8.3 by 3′.
+
+Used in: `src/foundation/content/telescopes.ts`
 
 ### Slattery 1992
 
@@ -4928,6 +5489,18 @@ Open access: <https://www.solarsystemscope.com/textures/>
 
 Used in: `src/app/ui/about/credits.ts`, `src/app/ui/menu/menu.test.tsx`
 
+### Sommers-Bausch filters
+
+Sommers-Bausch Observatory, University of Colorado Boulder. Filter Information.
+
+Open access: <https://www.colorado.edu/sbo/filter-information>
+
+*Note:* Page opened, and these figures seen on it.
+
+- Baader's blue, green and red imaging filters pass 400 to 510, 490 to 580 and 595 to 690 nm.
+
+Used in: `planning/sprint-16e.md`, `src/foundation/content/telescopes.ts`
+
 ### Span 1996
 
 Span, Wagner (1996). A New Equation of State for Carbon Dioxide Covering the Fluid Region from the Triple-Point Temperature to 1100 K at Pressures up to 800 MPa. Journal of Physical and Chemical Reference Data 25, 1509-1596.
@@ -4962,6 +5535,16 @@ Record: <https://doi.org/10.1126/science.1177132>
 - The dark side has albedo 0.03 to 0.05 and covers about half the surface, against 0.5 to 0.6 on the other side.
 
 Used in: `planning/notes/body-diversity.md`, `planning/sprint-16d.md`, `src/generation/systems/evolution/processes.ts`, `src/model/surface/coatings.ts`
+
+### Stanley 2004
+
+Stanley, Bloxham (2004). Convective-region geometry as the cause of Uranus' and Neptune's unusual magnetic fields. Nature 428, 151-153.
+
+Record: <https://doi.org/10.1038/nature02376>
+
+- Uranus's and Neptune's fields come from a thin shell of water that conducts.
+
+Used in: `src/generation/systems/evolution/fieldStrength.ts`
 
 ### Steele & McEwen
 
@@ -5021,6 +5604,91 @@ Open access: <https://zenodo.org/records/1231347> · Record: <https://doi.org/10
 - Venus-like overturns renew the surface, about 1 per Gyr, lasting 10 to 100 Myr.
 
 Used in: `planning/notes/body-diversity.md`, `planning/sprint-16c.md`, `src/generation/systems/evolution/episodes.ts`
+
+### STScI HST Primer
+
+Space Telescope Science Institute. The Hubble Space Telescope Primer: Optical Performance.
+
+Open access: <https://hst-docs.stsci.edu/hsp/the-hubble-space-telescope-primer-for-cycle-35/hst-primer-optical-performance-guiding-performance-and-observing-efficiency>
+
+*Note:* Page opened. The focal ratio and the 3 µm are there, but it starts at 90 nm; the 0.11 µm is an older edition's, seen at https://ssb.stsci.edu/cdbs/perigee/jyounger/cp_primer/Ch_3_TelescopePer2.html.
+
+- Hubble: f/24, from 0.11 to some 3 µm, where its own heat sets the end.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### STScI JWST Telescope
+
+Space Telescope Science Institute. JWST Telescope (JWST User Documentation).
+
+Open access: <https://jwst-docs.stsci.edu/jwst-observatory-hardware/jwst-telescope>
+
+*Note:* Page opened, and these figures seen on it.
+
+- Webb: 6.5 m, f/20.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### STScI MIRI detectors
+
+Space Telescope Science Institute. MIRI Detector Overview (JWST User Documentation).
+
+Open access: <https://jwst-docs.stsci.edu/jwst-mid-infrared-instrument/miri-instrumentation/miri-detector-overview>
+
+*Note:* Page opened, and these figures seen on it.
+
+- MIRI's pixels hold some 200,000 electrons, with 14 of read noise and under 0.2 a second in the dark.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### STScI NIRCam field
+
+Space Telescope Science Institute. NIRCam Field of View (JWST User Documentation).
+
+Open access: <https://jwst-docs.stsci.edu/jwst-near-infrared-camera/nircam-instrumentation/nircam-field-of-view>
+
+*Note:* Page opened, and these figures seen on it.
+
+- NIRCam takes in two fields of 2.2′ with some 44″ between them.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### STScI Roman WFI
+
+Space Telescope Science Institute. Description of the WFI (Roman User Documentation).
+
+Open access: <https://roman-docs.stsci.edu/roman-instruments/the-wide-field-instrument/description-of-the-wfi>
+
+*Note:* Page opened, and these figures seen on it.
+
+- The Wide Field Instrument takes in 2,800 by 1,400″ with its gaps, from 0.48 to 2.3 µm.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### STScI WFC3 handbook
+
+Space Telescope Science Institute. Wide Field Camera 3 Instrument Handbook, chapters 3, 5 and 6.
+
+Open access: <https://hst-docs.stsci.edu/wfc3ihb>
+
+*Note:* Sections 3.3, 5.4 and 6.2 opened, and the electrons, the read noise and the exposures seen there. The 69% and the 10.5 were not found in the text, which has both as charts.
+
+- The visible channel (UVIS): 200 to 1,000 nm, 69% of the light used at 600 nm, 63,000 to 72,000 electrons a pixel, 3.1 of read noise, some 10.5 an hour in the dark.
+- Its exposures are of 0.5 to 3,600 s (6.2).
+
+Used in: `src/foundation/content/telescopes.ts`, `src/model/sensing/ccd.ts`
+
+### STScI WFC3 performance
+
+Space Telescope Science Institute. WFC3 Performance.
+
+Open access: <https://www.stsci.edu/hst/instrumentation/wfc3/performance>
+
+*Note:* Page opened, and these figures seen on it.
+
+- Wide Field Camera 3's visible channel takes in 162″ square.
+
+Used in: `src/foundation/content/telescopes.ts`
 
 ### Stumpff functions
 
@@ -5093,6 +5761,18 @@ Open access: <https://arxiv.org/abs/1612.03939> · Record: <https://doi.org/10.3
 Used in: `planning/sprint-16c.md`
 
 ## T
+
+### Takahashi FC-100DF
+
+Takahashi Europe. FC-100DF refractor OTA (product page, TFK10110).
+
+Open access: <https://takahashi-europe.com/references/TFK10110>
+
+*Note:* Page opened, and these figures seen on it.
+
+- With its flattener: 757 mm, f/7.6 and a 44 mm image circle.
+
+Used in: `src/foundation/content/telescopes.ts`
 
 ### Takai 2008
 
@@ -5193,6 +5873,16 @@ Open access: <https://arxiv.org/abs/1509.07555> · Record: <https://doi.org/10.1
 - Enceladus has an ocean under its ice.
 
 Used in: `src/generation/systems/solarReference.ts`
+
+### Tian 2013
+
+Tian, Stanley (2013). Interior Structure of Water Planets: Implications for their Dynamo Source Regions. The Astrophysical Journal 768, 156.
+
+Open access: <https://arxiv.org/abs/1304.0993> · Record: <https://doi.org/10.1088/0004-637x/768/2/156>
+
+- In worlds rich in water, the shell of water that conducts makes the field (the game puts its top three quarters of the way out).
+
+Used in: `src/generation/systems/evolution/fieldStrength.ts`
 
 ### Tiscareno 2003
 
@@ -5429,6 +6119,16 @@ Record: <https://doi.org/10.1006/icar.1999.6175>
 
 Used in: `planning/notes/body-diversity.md`
 
+### Vazan 2018
+
+Vazan, Ormel, Noack et al. (2018). Contribution of the Core to the Thermal Evolution of Sub-Neptunes. The Astrophysical Journal 869, 163.
+
+Open access: <https://iopscience.iop.org/article/10.3847/1538-4357/aaef33/pdf> · Record: <https://doi.org/10.3847/1538-4357/aaef33>
+
+- Hydrogen keeps the rock under it molten for billions of years.
+
+Used in: `src/generation/systems/evolution/onceMolten.ts`
+
 ### Verbiscer 2009
 
 Verbiscer, Skrutskie, Hamilton (2009). Saturn's largest ring. Nature 461, 1098-1100.
@@ -5523,6 +6223,18 @@ Used in: `src/model/surface/kinds/giantFacts.ts`
 
 ## W
 
+### W3C radio group
+
+W3C Web Accessibility Initiative. Radio Group Pattern (ARIA Authoring Practices Guide).
+
+Open access: <https://www.w3.org/WAI/ARIA/apg/patterns/radio/>
+
+*Note:* Page opened, and this seen on it. The repo names only "the ARIA radio group".
+
+- Tab goes to the chosen one of a group, and the arrow keys change the choice.
+
+Used in: `src/app/ui/sensors/Choice.tsx`
+
 ### Walker 1981
 
 Walker, Hays, Kasting (1981). A negative feedback mechanism for the long-term stabilization of Earth's surface temperature. Journal of Geophysical Research: Oceans 86, 9776-9782.
@@ -5545,6 +6257,38 @@ Open access: <https://www.cs.cornell.edu/~srm/publications/EGSR07-btdf.pdf> · R
 - Used for the glint of a star on a wind-roughened sea.
 
 Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/app/render/bodyLight.ts`
+
+### Wang 2025
+
+Wang, Li, Roman et al. (2025). Internal Heat Flux and Energy Imbalance of Uranus. Geophysical Research Letters 52, e2025GL115660.
+
+Open access: <https://arxiv.org/abs/2502.20722> · Record: <https://doi.org/10.1029/2025gl115660>
+
+- Uranus gives off 0.078 W/m² of its own heat.
+
+Used in: `src/generation/systems/evolution/fieldStrength.ts`
+
+### Ward Larson 1997
+
+Ward Larson, Rushmeier, Piatko (1997). A visibility matching tone reproduction operator for high dynamic range scenes. IEEE Transactions on Visualization and Computer Graphics 3, 291-306.
+
+Open access: <https://www.osti.gov/servlets/purl/486125> · Record: <https://doi.org/10.1109/2945.646233>
+
+- A curve through Shlaer's measurements of 1937 of how fine an eye sees by the light it is used to (eq. 15).
+
+Used in: `src/model/sensing/eye.ts`
+
+### Weinberger 2000
+
+Weinberger, Seroussi, Sapiro (2000). The LOCO-I lossless image compression algorithm: principles and standardization into JPEG-LS. IEEE Transactions on Image Processing 9, 1309-1324.
+
+Record: <https://doi.org/10.1109/83.855427>
+
+*Note:* The repo names only LOCO-I.
+
+- A pixel is well guessed by the median of its left and upper neighbours, a and b, and a + b − c: an edge is followed and a slope carried on.
+
+Used in: `scripts/surfaces/packing.mjs`
 
 ### Weiss 2014
 
@@ -5582,6 +6326,28 @@ Open access: <https://arxiv.org/abs/2403.13912> · Record: <https://doi.org/10.1
 
 Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/model/surface/craters.ts`
 
+### WICG Storage Buckets
+
+Web Incubator Community Group. Storage Buckets (proposal and explainer).
+
+Open access: <https://github.com/WICG/storage-buckets>
+
+*Note:* The explainer was opened and searched, not read through.
+
+- A site can keep its data in buckets, each with its own say on being kept and each cleared on its own.
+
+Used in: `planning/sprint-16e.md`, `src/app/store/surfaceDb.ts`
+
+### Widger 1976
+
+Widger, Woodall (1976). Integration of the Planck blackbody radiation function. Bulletin of the American Meteorological Society 57, 1217-1219.
+
+Record: <https://doi.org/10.1175/1520-0477(1976)057%3C1217:iotpbr%3E2.0.co;2>
+
+- The share of a black body's light beyond a wavelength, as a sum that soon converges.
+
+Used in: `src/model/sensing/light.ts`
+
 ### Wieczorek 2012
 
 Wieczorek, Weiss, Stewart (2012). An impactor origin for lunar magnetic anomalies. Science 335, 1212-1215.
@@ -5601,6 +6367,18 @@ Record: <https://doi.org/10.1016/0032-0633(95)00039-8>
 - Tidal heating warms the mantle and stops the core cooling, so a hot Io has no magnetic field.
 
 Used in: `src/generation/systems/evolution/processes.ts`
+
+### Wikipedia Airy disk
+
+Wikipedia. Airy disk.
+
+Open access: <https://en.wikipedia.org/wiki/Airy_disk>
+
+*Note:* Page opened, and the section on the Gaussian seen; its number was not compared.
+
+- The bright middle of a round mirror's pattern is nearly a Gaussian. The width given there is double the standard deviation of 0.42 × wavelength ÷ aperture.
+
+Used in: `src/model/sensing/optics.ts`
 
 ### Wikipedia chloride deposits on Mars
 
@@ -5698,7 +6476,7 @@ Open access: <https://jcgt.org/published/0002/02/01/paper.pdf> · Record: <https
 
 - The CIE 1931 colour matching functions can be approximated by sums of lobes.
 
-Used in: `src/model/surface/glow.ts`
+Used in: `src/model/surface/heat.ts`
 
 ### Wänke 1988
 
@@ -5864,7 +6642,17 @@ Open access: <https://arxiv.org/abs/1606.03522> · Record: <https://doi.org/10.3
 
 - A core's share of the planet's radius is near the square root of its share of the mass.
 
-Used in: `src/model/surface/aurora.ts`
+Used in: `src/generation/systems/evolution/fieldStrength.ts`, `src/model/surface/aurora.ts`
+
+### Zhang 2007
+
+Zhang, Zerubia, Olivo-Marin (2007). Gaussian approximations of fluorescence microscope point-spread function models. Applied Optics 46, 1819-1829.
+
+Record: <https://doi.org/10.1364/ao.46.001819>
+
+- A Gaussian with a standard deviation of 0.42 × wavelength ÷ aperture fits the bright middle of a round mirror's pattern best.
+
+Used in: `src/model/sensing/optics.ts`
 
 ### Zhu 2019
 
@@ -5891,6 +6679,27 @@ Record: <https://doi.org/10.1006/icar.2000.6456>
 - Callisto probably has a subsurface ocean under its ice.
 
 Used in: `planning/notes/look-16c.md`, `src/generation/systems/solarReference.ts`
+
+### Zolotov 2001
+
+Zolotov, Shock (2001). Composition and stability of salts on the surface of Europa and their oceanic origin. Journal of Geophysical Research: Planets 106, 32815-32827.
+
+Open access: <https://onlinelibrary.wiley.com/doi/pdfdirect/10.1029/2000JE001413> · Record: <https://doi.org/10.1029/2000je001413>
+
+- Sulfates may outweigh table salt in Europa's ocean (the game leaves them out).
+
+Used in: `src/generation/systems/evolution/salt.ts`
+
+### Zuluaga 2013
+
+Zuluaga, Bustamante, Cuartas et al. (2013). The influence of thermal evolution in the magnetic protection of terrestrial planets. The Astrophysical Journal 770, 23.
+
+Open access: <https://arxiv.org/abs/1304.2909> · Record: <https://doi.org/10.1088/0004-637x/770/1/23>
+
+- A tangled dynamo keeps at most 0.35 of its field as a dipole, which goes as that share to the power 11/10 in the whole dynamo's (eqs. 30 and 31).
+- Liquid iron expands by 1.4e-5 /K and takes 850 J/(kg K) (table 1).
+
+Used in: `src/generation/systems/evolution/fieldStrength.ts`
 
 ## O
 
