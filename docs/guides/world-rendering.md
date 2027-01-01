@@ -1,6 +1,6 @@
 # How a world is drawn: a guide
 
-> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** sprint 16e's step 7: maps kept on disk.
+> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** sprint 16e's look 1 (1 January 2027, steps 1 to 8 built). Since sprint 16d: maps hold heat in place of glow, and true slopes; Surface detail is Low or Medium; maps are kept on disk; and a whole system's are made in the background when it is opened ([section 14](#14-sizes-worker-memory)).
 
 This guide follows a generated world from its saved facts to the screen. It is the companion of [generator.md](generator.md), which ends where this one begins: at a body's `WorldFacts`. It covers two layers of work: working out what the world is like, place by place (`src/model/surface/`), and drawing it (`src/app/store/` for the jobs, `src/app/render/` for the materials). Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#celestial-bodies), [features.md](../features.md), [decisions.md](../decisions.md) or the folders' own `CLAUDE.md` files, those win, and this guide should be fixed.
 
@@ -45,7 +45,7 @@ Two short code guides stay beside it: [surface.md](surface.md) for the surface l
 
 The generator says that a world is, for instance, volcanic, 310 K, with 41% of its ground under lava, three dated basins and 0.4 bar of air. It doesn't say where anything is. The surface layer places it all from the world's own `seed`, and gives physical values at every place: height, material, wear, temperature. A painter then turns those into pictures for an eye, and the renderer lights the pictures live.
 
-Nothing made here is in a save. The maps are made from the facts, in a web worker, when a world is seen close enough, and kept on disk for the last five systems opened ([section 14](#14-sizes-worker-memory)). What is kept there can always be made again.
+Nothing made here is in a save. The maps are made from the facts, in web workers, when a system is opened or a world is first seen close enough, and kept on disk for the last five systems opened ([section 14](#14-sizes-worker-memory)). What is kept there can always be made again.
 
 ## 2. Principles
 
@@ -96,6 +96,7 @@ flowchart TD
 | The job and its chunks | `app/store/surfaceJob.ts` | worker |
 | Order, keeping and cancelling of maps | `app/store/surfaces.ts`, `jobs.ts` | main thread |
 | The disk cache | `app/store/surfaceCache.ts`, `surfaceDb.ts` | main thread; packing and unpacking (`surfacePacking.ts`) in the worker |
+| The background fill | `app/store/surfaceFill.ts`, shown by `app/ui/map/SurfaceProgress.tsx` | main thread; the maps in the workers |
 | Which size a world wants; textures | `app/render/surfaceTextures.ts` | main thread, each frame |
 | What each body wears | `app/render/layers/BodyLayer.ts`, `bodyStyle.ts` | main thread |
 | Light, air, clouds, aurorae, rings | the materials in `app/render/` | graphics card |
@@ -373,13 +374,17 @@ sequenceDiagram
 ```
 
 - **One step at a time.** A world goes up a level at a time as it grows on screen, and doesn't come down as it shrinks.
-- **One worker** makes the maps, apart from the one that serves porkchop plots. A chunk is about 50 ms, so a cancel soon takes effect. The smallest map is one chunk.
+- **Up to three workers** make the maps, apart from the one that serves porkchop plots: two fewer than the machine shows cores, and at least one (`MAP_WORKERS`). The view has one map made at a time, and the rest serve the fill. A chunk is about 50 ms, so a cancel soon takes effect. The smallest map is one chunk.
 - **Order.** A map of a lower level pauses one of a higher, so a world's first picture never waits for another's sharpest. The paused one goes on after.
 - **Cancelling.** A map waiting for a body that has left the view is dropped, and so is one being made when another world asks. A new system or a load drops everything.
 - **Failure** is logged once and not tried again; the body keeps what it wears.
 - **On disk** (sprint 16e): a map that isn't in memory is read from IndexedDB, and only made if it isn't there. Unpacking the largest takes about 0.2 s, where making it takes 1 to 6; packing adds about 0.5 s to the making. Each value is written less its left neighbour's, through the browser's `deflate-raw`, and every layer comes back exactly. The last 5 systems opened are kept, some 64 MB each when all their maps are there ([16e-sizes.md](../../planning/notes/16e-sizes.md)), and a new `GENERATOR_VERSION` or `SURFACE_VERSION` empties it all. **Without a working disk, or room on it, maps are made live,** and the console says so once. A save that finds no room takes the cache's.
-- **Kept pixels.** In memory, all maps, but only two of level 2 for ground and two for clouds. At most two worlds *wear* level 2 of each kind.
-- **Memory.** A level 2 ground with slopes is 17 MB on the graphics card with its smaller copies (mipmaps), and 11 more with a glow. Its heat is on the card only while its glow is drawn from it. In the computer's memory it is 16 MB, and 6 more where any of it is molten. Measured: 17 to 21 MB for a world close up, about 4 MB more for each further world visited. The worker keeps two worlds' workings, at most about 70 MB.
+- **The background fill** (`surfaceFill.ts`, sprint 16e). When a generated system is opened on Medium, all its worlds' maps that aren't on disk are made and put there: every world's level 0, then level 1, then level 2, the largest worlds first, ground then clouds. They aren't kept in memory. The map's lower left corner says "Making maps: 5 of 17 worlds" meanwhile. A world counts when all its maps are there; the bar goes by the pixels made.
+  - **The view goes first.** A map that it asks for pauses one of the fill's, and one that the fill is already making is hurried and shared, not made twice.
+  - **It ends** with Low, another system or a load, or when nothing more can be written, and goes on from what is on disk the next time. With no cache there is no fill, and maps are made as worlds are seen.
+  - **Times** on a cloud machine with 4 cores (two workers) and software rendering: seed-75, 17 worlds and 63 maps, in 54 to 57 s. The frame rate hardly changes: 59 frames a second in place of 60 with the whole system in view, and 9.5 in place of 9.7 with a world filling it. A world looked at just after opening had its largest maps in 11.6 s, and in 10.1 without the fill.
+- **Kept pixels.** In memory, all maps that the view asked for, but only two of level 2 for ground and two for clouds. At most two worlds *wear* level 2 of each kind.
+- **Memory.** A level 2 ground with slopes is 17 MB on the graphics card with its smaller copies (mipmaps), and 11 more with a glow. Its heat is on the card only while its glow is drawn from it. In the computer's memory it is 16 MB, and 6 more where any of it is molten. Measured: 17 to 21 MB for a world close up, about 4 MB more for each further world visited. Each worker keeps two worlds' workings, at most about 70 MB. With a fill in three workers the page's process peaks at 1.1 to 1.3 GB for most systems.
 
 ## 15. Which body wears what
 
@@ -469,7 +474,7 @@ Until sprint 16e these were Generic and High, with a Standard between them (own 
 
 In `npm run perf` the largest `continental` map takes 5.5 to 6.8 s, against a limit of 10. The user raised it from 5 on 1 January 2027: quality now goes before speed of rendering, and the limit may rise again.
 
-**Time for frames.** Making maps doesn't slow the view. In software rendering a view full of aurorae takes 63 ms where the bare planet takes 12. No figures were taken on real graphics hardware; the user's laptop test found no trouble, even with the largest maps. What lags is the first making of a world's maps.
+**Time for frames.** Making maps hardly slows the view, even a whole system's (section 14). In software rendering a view full of aurorae takes 63 ms where the bare planet takes 12. No figures were taken on real graphics hardware; the user's laptop test found no trouble, even with the largest maps. What lags is the first making of a world's maps, which the fill now mostly does before it is looked at.
 
 ## 19. Minor bodies
 
@@ -508,7 +513,7 @@ What is already apart: heights, materials, temperature and melt are physical val
 - **`generation/scenarios/generatedSurfaces.test.ts`**: generated worlds of every kind, the same after a save and load. **`aurorae.test.ts`** beside it: rings held to measurements.
 - **`src/app/render/*.test.ts`**: the light functions, twilight, exposure, styles. They can't run the shaders: the smoke tests do.
 - **`node test/smoke/run.mjs shaders`** (sprint 16e): each GLSL function with a TypeScript twin, drawn for known inputs and compared number by number, and six worlds close up against the pictures recorded in `test/smoke/shaders/`. It says how far apart they are. The worlds are always drawn by the software renderer, so a GPU changes nothing. Its header says how to record them anew.
-- **`node test/smoke/run.mjs surfaces`**: maps in a real browser. `node test/smoke/screens.mjs <dir>` takes pictures of the main screens and of worlds close up.
+- **`node test/smoke/run.mjs surfaces`**: maps in a real browser. **`cache`**: the disk cache and the background fill; a system filled and reloaded has no map made again and the same pixels. `node test/smoke/screens.mjs <dir>` takes pictures of the main screens and of worlds close up.
 - **`npm run surfaces -- [seed | seed/body …] --out <dir>`**: maps as PNG files, with a sheet of lit globes for each kind. `--kind cratered --count 36`, `--level 0|1|2`, `--night`, `--clouds`, `--flat`. It does its own simple lighting: no air, twilight or aurorae.
 - **`npm run perf`**: `surface.perf.ts` times each family at each size, and `generatedSurfaces.perf.ts` whole systems. **`npm run smoke:perf`** gives frame times; `PERF_SEED=seed-4` for one world close up.
 
@@ -528,8 +533,8 @@ From [16d-questions.md](../../planning/notes/16d-questions.md) and [handoff-16e.
 ### Decided
 
 - **Systems with their maps made ahead of time:** a fixed set, chosen for interest, loaded when opened. Maps are made layer by layer; light, air and aurorae stay live.
-- **The files hold what a world is:** temperature and melt, not glow.
-- **The whole generation record** can be read by the map maker, as a data file for each system. (Sprint 16e's step 4 moved its types to `model/system/`; keeping it on disk is step 7's.)
+- **The files hold what a world is:** temperature and melt, not glow. (Built in sprint 16e's step 3.)
+- **The whole generation record** can be read by the map maker, as a data file for each system. (Sprint 16e moved its types to `model/system/` and keeps it on disk. The map maker doesn't read it yet.)
 - **Clues follow the past, not the deposit.** Pale crust and stained pools show wherever a world's past would cause them, if that is plausible.
 - **Fields' strength and axis come from the generator,** in place of `fieldStrength` and `dipoleOf`. (Sprint 16e's step 5 saves both as `WorldFacts.field`. The axis is the one drawn here, by `magneticAxis`; the aurorae keep `fieldStrength`, so that the map stays as it was, S16e-2.)
 - **Dust becomes a local layer, and is modelled by physics.**
