@@ -5,7 +5,7 @@
 //   SCREENS_DIR=<out-dir> node test/smoke/screens.mjs
 //
 // The pictures go to the folder given (default test/smoke/out/screens, git-ignored), named
-// 01-start.png to 25-world-gaseous.png, so a before and an after run can be compared side by side.
+// 01-start.png to 26-sensors.png, so a before and an after run can be compared side by side.
 // It fails only if the app can't be driven; it checks nothing else.
 
 import { mkdirSync } from 'node:fs';
@@ -305,6 +305,10 @@ async function run(page) {
     await shot(page, `${number}-moons-${name}`);
   }
   for (const [name, seed, id] of WORLDS) await closeUp(page, name, seed, id);
+
+  // The sensors view (sprint 16e).
+  await page.keyboard.press('s');
+  await shot(page, '26-sensors');
 }
 
 const server = await startServer();

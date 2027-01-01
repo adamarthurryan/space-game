@@ -59,3 +59,8 @@
   font-size: var(--font-size-small);
   color: var(--color-text-dim);
 }
+
+/* The telescope's target, in the sensors view (S16e-11). */
+.target {
+  color: var(--color-accent);
+}

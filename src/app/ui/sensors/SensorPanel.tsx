@@ -1,0 +1,361 @@
+import { useRef } from 'react';
+import { FILTERS, SENSORS, TELESCOPES } from '../../../foundation/content/telescopes';
+import { zoomBy, type Stretch } from '../../../model/sensing';
+import {
+  chosenOf,
+  limitsOf,
+  sensorShipOf,
+  settingsOf,
+  shownView,
+  sightOf,
+  targetOf,
+  useSensors,
+} from '../../store/useSensors';
+import { useSimTime, useWorld } from '../../store/useWorld';
+import { QuantityField } from '../fields/QuantityField';
+import inspector from '../layout/Inspector.module.css';
+import { withUnits } from '../layout/Readout';
+import { Section } from '../layout/Section';
+import { useStickySections } from '../layout/useStickySections';
+import { Rows } from '../panels/Rows';
+import { useFormat } from '../useFormat';
+import { Choice } from './Choice';
+import { Histogram } from './Histogram';
+import {
+  apertureText,
+  BALANCES,
+  bandText,
+  CURVES,
+  exposureRefusal,
+  fieldRefusal,
+  filterHint,
+  FIRST_EXPOSURE,
+  firstStretch,
+  formatElectrons,
+  formatExposure,
+  formatSkyAngle,
+  magnificationText,
+  NO_SHIPS,
+  parseElectrons,
+  parseExposure,
+  parseSkyAngle,
+  SENSOR_HINT,
+  sensorRefusal,
+  spanAt,
+  stepExposure,
+  stretchRefusal,
+  telescopeFacts,
+  zoomRefusal,
+} from './sensorText';
+import styles from './SensorPanel.module.css';
+
+const SENSOR_ORDER = ['eye', 'ccd', 'thermal'] as const;
+const AUTO_OR_SET = [
+  { id: 'auto', label: 'Auto' },
+  { id: 'set', label: 'Set' },
+] as const;
+/** Steps of the wheel that a press of − or + makes: some 1.7 times. */
+const PRESS = 3;
+
+/**
+ * The sensors view's controls, in the inspector's place (S16e-9 to S16e-23 in planning/sprint-16e.md): the ship's telescopes, the
+ * sensor and its filter, then that sensor's own settings, all remembered by ship, telescope and sensor. Its words and rules are in
+ * the pure `sensorText.ts`.
+ */
+export function SensorPanel() {
+  const world = useWorld((s) => s.world);
+  useWorld((s) => s.version);
+  const ship = useSensors((s) => sensorShipOf(s, world));
+  const pane = useRef<HTMLElement>(null);
+  useStickySections(pane);
+  return (
+    <aside
+      ref={pane}
+      className={inspector['inspector']}
+      aria-label="Telescope"
+      id="sensor-panel"
+      data-sticky-pane=""
+    >
+      <h2 className={inspector['heading']}>Telescope</h2>
+      <div className={inspector['panel']}>
+        {ship === null ? (
+          <p className={inspector['empty']}>{NO_SHIPS}</p>
+        ) : (
+          <Controls ship={ship} />
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function Controls({ ship }: { ship: string }) {
+  const state = useSensors();
+  const world = useWorld((s) => s.world);
+  // The distance, and so the limits of zoom, change as the clock runs.
+  useSimTime();
+  const f = useFormat();
+  const { setTelescope, setSensor, change, setView, frameTarget, reading } = state;
+  const { telescope, sensor } = chosenOf(state);
+  const settings = settingsOf(state);
+  const target = targetOf(state)!;
+  const name = world.system.bodies[target]!.name;
+  const sight = sightOf(world, ship, target);
+  const limits = limitsOf(state);
+  const view = shownView(state);
+  const { exposure, stretch } = settings;
+  const counts = sensor.id !== 'eye';
+  // A field starts afresh, its half-typed text gone, when it comes to stand for another sensor's setting.
+  const key = `${ship}/${telescope.id}/${sensor.id}/${target}`;
+
+  const zoom = (nearer: boolean) =>
+    limits && setView(zoomBy(view, nearer ? PRESS : -PRESS, limits));
+  const zoomButton = (nearer: boolean) => {
+    const refusal = limits ? zoomRefusal(view, limits, nearer, { telescope, sensor }) : NO_SHIPS;
+    return (
+      <button
+        type="button"
+        aria-label={nearer ? 'Zoom in' : 'Zoom out'}
+        title={refusal ?? (nearer ? 'Zoom in' : 'Zoom out')}
+        disabled={refusal !== null}
+        onClick={() => zoom(nearer)}
+      >
+        {nearer ? '+' : '−'}
+      </button>
+    );
+  };
+  const setSeconds = (seconds: number) => change({ exposure: { seconds } });
+  const exposureButton = (longer: boolean, seconds: number) => {
+    const next = stepExposure(seconds, longer);
+    const label = longer ? 'Longer' : 'Shorter';
+    const end = longer ? next <= seconds : next >= seconds;
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        title={end ? `${label} can't be set` : `${label}: ${formatExposure(next)}`}
+        disabled={end}
+        onClick={() => setSeconds(next)}
+      >
+        {longer ? '+' : '−'}
+      </button>
+    );
+  };
+  const setPoints = (next: Stretch): string | null => {
+    const refusal = stretchRefusal(next, sensor.fullWell);
+    if (!refusal) change({ stretch: next });
+    return refusal;
+  };
+
+  return (
+    <section aria-label={`Telescopes of ${world.ships[ship]!.name}`}>
+      <h3 className={styles['name']}>{world.ships[ship]!.name}</h3>
+      <p className={styles['subtitle']}>
+        ◎ {name}
+        {sight && <> · {withUnits(f.distance(sight.distance))}</>}
+      </p>
+
+      <Section id="sensors.telescope" title="Telescopes" defaultOpen>
+        <Choice
+          list
+          label="Telescope"
+          value={telescope.id}
+          onChange={setTelescope}
+          options={TELESCOPES.map((t) => ({
+            id: t.id,
+            label: t.name,
+            detail: apertureText(t),
+            title: t.sensors.map((s) => SENSORS[s].name).join(', '),
+          }))}
+        />
+      </Section>
+
+      <Section id="sensors.sensor" title="Sensor" defaultOpen>
+        <Choice
+          label="Sensor"
+          value={sensor.id}
+          onChange={setSensor}
+          options={SENSOR_ORDER.map((id) => ({
+            id,
+            label: SENSORS[id].name,
+            refusal: sensorRefusal(telescope, SENSORS[id]),
+          }))}
+        />
+        <p className={styles['hint']}>{SENSOR_HINT[sensor.id]}</p>
+        {sensor.filters.length > 1 && (
+          <>
+            <h5 className={styles['label']}>Filter</h5>
+            <Choice
+              label="Filter"
+              value={settings.filter}
+              onChange={(filter) => change({ filter })}
+              options={sensor.filters.map((id) => ({
+                id,
+                label: FILTERS[id].name,
+                title: filterHint(sensor, id),
+              }))}
+            />
+            <p className={styles['hint']}>{filterHint(sensor, settings.filter)}</p>
+          </>
+        )}
+        {sensor.id === 'thermal' && (
+          <Rows rows={[['Band', bandText(sensor, FILTERS[settings.filter])]]} />
+        )}
+      </Section>
+
+      <Section id="sensors.zoom" title="Zoom" defaultOpen>
+        <div className={styles['stepped']}>
+          {zoomButton(false)}
+          <QuantityField
+            key={key}
+            label="Height of the view"
+            value={view.field}
+            format={formatSkyAngle}
+            parse={parseSkyAngle}
+            invalidText="An angle: 1.5°, 20′ or 3″"
+            onCommit={(field) => {
+              const refusal = limits && fieldRefusal(field, limits);
+              if (limits && !refusal) setView(zoomBy({ ...view, field }, 0, limits));
+              return refusal;
+            }}
+          />
+          {zoomButton(true)}
+        </div>
+        <Rows
+          rows={[
+            ...(sensor.id === 'eye'
+              ? [['Magnification', magnificationText(view)] as [string, string]]
+              : []),
+            ...(sight
+              ? [[`At ${name}`, f.distance(spanAt(view.field, sight.distance))] as [string, string]]
+              : []),
+          ]}
+        />
+        <button
+          type="button"
+          className={styles['button']}
+          title="Centre it, over some 60% of the height if the telescope allows"
+          onClick={frameTarget}
+        >
+          Frame {name}
+        </button>
+      </Section>
+
+      {counts && (
+        <Section id="sensors.exposure" title="Integration" defaultOpen>
+          <Choice
+            label="Integration"
+            value={exposure === 'auto' ? 'auto' : 'set'}
+            options={AUTO_OR_SET}
+            onChange={(id) =>
+              change({
+                exposure:
+                  id === 'auto' ? 'auto' : (reading?.exposure ?? { seconds: FIRST_EXPOSURE }),
+              })
+            }
+          />
+          {exposure === 'auto' ? (
+            <p className={styles['hint']}>
+              {reading
+                ? `${formatExposure(reading.exposure.seconds)}, for the brightest part to be just under full`
+                : 'As long as the brightest part takes to be just under full'}
+            </p>
+          ) : (
+            <div className={styles['stepped']}>
+              {exposureButton(false, exposure.seconds)}
+              <QuantityField
+                key={key}
+                label="Time"
+                value={exposure.seconds}
+                format={formatExposure}
+                parse={parseExposure}
+                invalidText="A time: 250 µs, 1/50 s, 2 min 30 s"
+                nudge={{ step: exposure.seconds * 0.1 }}
+                onCommit={(seconds) => {
+                  const refusal = exposureRefusal(seconds);
+                  if (!refusal) setSeconds(seconds);
+                  return refusal;
+                }}
+              />
+              {exposureButton(true, exposure.seconds)}
+            </div>
+          )}
+        </Section>
+      )}
+
+      {counts && (
+        <Section id="sensors.stretch" title="Display" defaultOpen>
+          <Choice
+            label="Stretch"
+            value={stretch === 'auto' ? 'auto' : 'set'}
+            options={AUTO_OR_SET}
+            onChange={(id) =>
+              change({
+                stretch: id === 'auto' ? 'auto' : firstStretch(sensor, reading?.stretch ?? null),
+              })
+            }
+          />
+          {stretch === 'auto' ? (
+            <p className={styles['hint']}>Black at the darkest pixel, white at the brightest</p>
+          ) : (
+            <>
+              <div className={styles['points']}>
+                {(['black', 'white'] as const).map((point) => (
+                  <QuantityField
+                    key={`${key}/${point}`}
+                    label={point === 'black' ? 'Black' : 'White'}
+                    value={stretch[point]}
+                    format={formatElectrons}
+                    parse={parseElectrons}
+                    invalidText="A count of electrons"
+                    nudge={{ step: Math.max(1, Math.round(stretch.white * 0.05)) }}
+                    onCommit={(n) => setPoints({ ...stretch, [point]: n })}
+                  />
+                ))}
+              </div>
+              <Choice
+                label="Curve"
+                value={stretch.curve}
+                options={CURVES}
+                onChange={(curve) => change({ stretch: { ...stretch, curve } })}
+              />
+            </>
+          )}
+          <h5 className={styles['label']}>Histogram</h5>
+          {reading ? (
+            <Histogram histograms={reading.histograms} stretch={reading.stretch} />
+          ) : (
+            <p className={styles['hint']}>None until there is a picture</p>
+          )}
+          {settings.filter === 'colour' && (
+            <>
+              <h5 className={styles['label']}>Colour balance</h5>
+              <Choice
+                label="Colour balance"
+                list
+                value={settings.balance}
+                options={BALANCES}
+                onChange={(balance) => change({ balance })}
+              />
+              <p className={styles['hint']}>
+                {BALANCES.find((b) => b.id === settings.balance)!.title}
+              </p>
+            </>
+          )}
+        </Section>
+      )}
+
+      <Section id="sensors.facts" title="Facts" defaultOpen>
+        <Rows
+          rows={telescopeFacts(
+            telescope,
+            sensor,
+            settings.filter,
+            sight && { name, distance: sight.distance },
+            f.closeDistance,
+          )}
+          label="Facts"
+        />
+      </Section>
+    </section>
+  );
+}

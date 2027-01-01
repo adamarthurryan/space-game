@@ -1331,6 +1331,32 @@ export function majorChildren(sys: BodySystem, id: BodyId): Body[] {
     .filter((c) => c.major);
 }
 
+/** Apoapsis of a body's orbit at t = 0, km; 0 for the root. */
+export function apoapsisOf(sys: BodySystem, id: BodyId): number {
+  const o = getBody(sys, id).orbit;
+  return o ? o.a * (1 + o.e) : 0;
+}
+
+/** A moon more than this many times farther out than the one inside it doesn't count in `moonReach`. */
+const MOON_MAX_GAP = 3;
+
+/**
+ * How far out a body's major moons go, km: the apoapsis of the outermost; 0 without one. What a view of the body makes room
+ * for, on the map (S2-11) and through a telescope (S16e-20). A generated giant may also have caught a heavy moon ten or
+ * twenty times farther out than its own (S14-11 in planning/sprint-14.md): it stops at such a gap, so that the other
+ * moons aren't lost in the middle. (Iapetus, 2.9 × Titan's distance, is the real system's widest.)
+ */
+export function moonReach(sys: BodySystem, id: BodyId): number {
+  let apo = 0;
+  for (const a of majorChildren(sys, id)
+    .map((c) => apoapsisOf(sys, c.id))
+    .sort((a, b) => a - b)) {
+    if (apo > 0 && a > MOON_MAX_GAP * apo) break;
+    apo = a;
+  }
+  return apo;
+}
+
 /** Parent first, root last. Empty for the root. */
 export function ancestors(sys: BodySystem, id: BodyId): BodyId[] {
   const out: BodyId[] = [];

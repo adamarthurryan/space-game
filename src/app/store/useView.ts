@@ -11,6 +11,7 @@ import type { ToolParams } from '../../gameplay/planning/types';
 import type { ViewHint } from '../../gameplay/game/save';
 import { DEFAULT_FILTERS, type CategoryKey, type MapFilters, type MapLayers } from './mapFilters';
 import { useSettings } from './settings';
+import { clearArrows } from './orbitKeys';
 import { onWorldReplaced, useWorld } from './useWorld';
 import { resolveViewHint, validPose, viewHintOf, type CameraPose } from './viewHint';
 
@@ -134,6 +135,9 @@ export interface ApproachPickRef {
   draft: boolean;
 }
 
+/** What fills the middle of the screen: the map, or a telescope's picture (S16e-9 in planning/sprint-16e.md). */
+export type MainView = 'map' | 'sensors';
+
 /** Tabs of the left sidebar. */
 export type LeftTab = 'system' | 'fleets';
 
@@ -173,6 +177,12 @@ export interface AddNodeRequest {
 }
 
 interface ViewState {
+  /**
+   * The view shown (S16e-9). Not saved: a load or a new game opens on the map. To open the sensors view, call `openSensors`
+   * in `useSensors.ts`, which picks its ship. Focusing anything and starting a preview show the map, as both are seen only there.
+   */
+  mainView: MainView;
+  setMainView(view: MainView): void;
   leftPanelOpen: boolean;
   rightPanelOpen: boolean;
   leftTab: LeftTab;
@@ -381,6 +391,11 @@ function revealForNode(ref: SelectionRef | null): void {
  * is not here: it lives in the camera controller, which reacts to the requests (S2-17).
  */
 export const useView = create<ViewState>()((set) => ({
+  mainView: 'map',
+  setMainView: (mainView) => {
+    clearArrows();
+    set((s) => (s.mainView === mainView ? s : { mainView, hovered: null, contextMenu: null }));
+  },
   leftPanelOpen: true,
   rightPanelOpen: true,
   leftTab: 'system',
@@ -484,6 +499,7 @@ export const useView = create<ViewState>()((set) => ({
   setHovered: (ref) => set({ hovered: ref }),
   focusOn: (ref) => {
     set((s) => ({
+      mainView: 'map',
       focus: focusRefOf(ref),
       selected: ref,
       frame: frameForFocus(ref, s.activeShipId, s.preview),
@@ -506,7 +522,7 @@ export const useView = create<ViewState>()((set) => ({
   pickApproach: (approachPick) => set({ approachPick }),
   snapTo: (plane) => set((s) => ({ snapRequest: { plane, seq: (s.snapRequest?.seq ?? 0) + 1 } })),
   setSpawnFormOpen: (open) => set({ spawnFormOpen: open }),
-  startPreview: (t, sticky) => set({ preview: { t, sticky } }),
+  startPreview: (t, sticky) => set({ mainView: 'map', preview: { t, sticky } }),
   movePreview: (t) => set((s) => (s.preview ? { preview: { t, sticky: s.preview.sticky } } : s)),
   endPreview: () => set((s) => (s.preview ? { preview: null } : s)),
   menu: false,
@@ -538,6 +554,7 @@ export const useView = create<ViewState>()((set) => ({
       // The System tab opens at the root's children, whatever the star is called (S13-28).
       expanded: { ...s.expanded, [useWorld.getState().world.system.rootId]: true },
       cameraRequest: { pose: validPose(hint?.camera), seq: (s.cameraRequest?.seq ?? 0) + 1 },
+      mainView: 'map',
       preview: null,
       toolDraft: null,
       contextMenu: null,

@@ -136,7 +136,8 @@ describe('the keymap (S10-24 in planning/archive/sprint-10.md, test 19)', () => 
       fireEvent.keyDown(input, press(k));
       if (!k.startsWith('Ctrl+')) {
         fireEvent.keyDown(window, { ...press(k), altKey: true });
-        if (k.length === 1) fireEvent.keyDown(window, { key: k, metaKey: true });
+        // ⌘S is the save's own.
+        if (k.length === 1 && k !== 's') fireEvent.keyDown(window, { key: k, metaKey: true });
       }
     }
     act(() => useView.getState().openMenu());

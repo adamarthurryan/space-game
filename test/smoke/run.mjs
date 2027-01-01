@@ -32,6 +32,7 @@ const FILES = [
   'rendezvous',
   'burns',
   'sidebar',
+  'sensors',
   'generated',
   'systems',
   'surfaces',

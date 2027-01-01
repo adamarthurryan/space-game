@@ -16,6 +16,7 @@ import { pick, pickPath, pickShipsAt } from './picking';
 import { projectPathScreen } from './pathScreen';
 import { shownShips } from '../store/shown';
 import { resolveActiveShip, useView } from '../store/useView';
+import { settingsOf, shownView, targetOf, useSensors } from '../store/useSensors';
 import { useToolDraft } from '../store/toolDraft';
 import { targetRelative } from '../../model/sim/target';
 import { previewTool } from '../../gameplay/game/actions';
@@ -71,6 +72,8 @@ interface DebugSources {
   surfaces?: SurfaceTextures;
   /** The approach markers' layer: the rendezvous rings (S9-10, S9-23). */
   approachLayer?: ApproachGhostLayer;
+  /** How many pictures the map has drawn. */
+  mapDraws?: () => number;
   /** Draws the scene once more as it stands, and gives its canvas, to be read before the browser clears it. */
   redraw?: () => HTMLCanvasElement;
 }
@@ -798,6 +801,26 @@ function createProbes() {
     generated(seed: string) {
       return useSaves.getState().newGame(generatedParams(seed));
     },
+    /** How many pictures the map has drawn: it draws none while the sensors view has the screen (S16e-9). */
+    mapDraws() {
+      return sources.mapDraws?.() ?? 0;
+    },
+    /** The sensors view (sprint 16e): its state, the chosen sensor's settings, its target, and the view as drawn. */
+    sensors() {
+      const s = useSensors.getState();
+      const { ship, telescope, sensor, targets, reading } = s;
+      return {
+        ship,
+        telescope,
+        sensor,
+        targets,
+        reading,
+        target: targetOf(s),
+        settings: settingsOf(s),
+        view: shownView(s),
+      };
+    },
+    sensorsStore: useSensors,
     saves: useSaves,
     view: useView,
     world: useWorld,

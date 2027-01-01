@@ -2,7 +2,7 @@
 
 What a telescope's sensors make of a world, in real units (sprint 16e; `S16e-<n>` in the code is a decision of `planning/sprint-16e.md`). Pure functions. Imports only `math/`, `content/`, `system/` and `surface/`, by lint: no ships, so a viewer's place comes in as a plain vector.
 
-Nothing in the game uses it yet: the sensors view does from steps 10 to 14.
+The sensors view uses it: `store/useSensors.ts` (framing) and `ui/sensors/` (limits, sharpness, the histogram's words) from step 10 of sprint 16e; the picture follows in steps 11 to 14.
 
 Import from `index.ts`:
 

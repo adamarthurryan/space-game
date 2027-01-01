@@ -5,10 +5,12 @@ import { AlarmList } from '../alarms/AlarmList';
 import { scenarioTitle } from '../menu/saveText';
 import { FullscreenButton } from './FullscreenButton';
 import styles from './TopBar.module.css';
+import { ViewTabs } from './ViewTabs';
 
 /**
  * ≡, which opens the game menu (S10-5 in planning/archive/sprint-10.md), the title
  * (the scenario's, or a generated system's star, S13-27 in planning/sprint-13.md), the
+ * view's tabs (`ViewTabs`, S16e-10 in planning/sprint-16e.md), the
  * alarm list (⏰ n, S6-22), the count of ships in trouble (⚠ n, S6-24), the panel toggles, and
  * full screen (⛶, S12-29).
  * The phase, reserves and stockpile summary from the interface.md mock-up are hidden until they
@@ -45,6 +47,7 @@ export function TopBar() {
       <h1 className={styles['title']}>
         {scenarioTitle(kind, world.system.bodies[world.system.rootId]?.name)}
       </h1>
+      <ViewTabs />
       <div className={styles['spacer']} />
       <AlarmList buttonClassName={styles['button']} />
       <button

@@ -1,6 +1,7 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { PLAYER_SHIP_COLOR } from '../../render/shipStyle';
 import type { FleetId } from '../../../model/sim/fleet';
+import { sensorShipOf, useSensors } from '../../store/useSensors';
 import { resolveActiveShip, useView, type FleetsFilter } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { SpawnShipForm } from '../panels/SpawnShipForm';
@@ -20,13 +21,16 @@ const FILTERS: { id: FleetsFilter; label: string }[] = [
 /**
  * The Fleets tab (S6-4 to S6-6 in planning/archive/sprint-6.md): Spawn ship…, + New fleet and the status
  * filter, then each fleet and Unassigned with their ships. Ships are dragged between groups.
- * Up/Down move through the visible rows; Enter focuses.
+ * Up/Down move through the visible rows; Enter focuses. In the sensors view (S16e-11 in planning/sprint-16e.md) the row marked is
+ * the ship looked from, which a click, Up and Down change, and the map's selection and focus stay as they are.
  */
 export function FleetsTab() {
   const world = useWorld((s) => s.world);
   const version = useWorld((s) => s.version);
   const now = useSimTime();
-  const selected = useView((s) => s.selected);
+  const mapSelected = useView((s) => s.selected);
+  const sensors = useView((s) => s.mainView === 'sensors');
+  const sensorShip = useSensors((s) => sensorShipOf(s, world));
   const activeId = resolveActiveShip(
     world,
     useView((s) => s.activeShipId),
@@ -70,7 +74,7 @@ export function FleetsTab() {
     [world, version, now, activeId, filter, dragging, visible, units],
   );
   const visibleRows = groups.flatMap((g) => (collapsed[g.id ?? 'unassigned'] ? [] : g.rows));
-  const selectedId = selected?.kind === 'ship' ? selected.id : null;
+  const selectedId = sensors ? sensorShip : mapSelected?.kind === 'ship' ? mapSelected.id : null;
 
   function onKeyDown(e: KeyboardEvent) {
     const i = visibleRows.findIndex((r) => r.id === selectedId);
@@ -83,7 +87,7 @@ export function FleetsTab() {
         next = visibleRows[Math.max(i - 1, 0)];
         break;
       case 'Enter':
-        if (selectedId) focusOn({ kind: 'ship', id: selectedId });
+        if (selectedId && !sensors) focusOn({ kind: 'ship', id: selectedId });
         e.preventDefault();
         return;
       default:
@@ -91,7 +95,8 @@ export function FleetsTab() {
     }
     e.preventDefault();
     e.stopPropagation();
-    if (next) select({ kind: 'ship', id: next.id });
+    if (next && sensors) useSensors.getState().selectShip(next.id);
+    else if (next) select({ kind: 'ship', id: next.id });
   }
 
   const newFleet = () => {
@@ -157,6 +162,7 @@ export function FleetsTab() {
               setRenaming={setRenaming}
               dragging={dragging}
               onDragState={setDragging}
+              selectedShip={selectedId}
             />
           ))}
         </div>

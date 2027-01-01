@@ -6,6 +6,7 @@ import {
   type BodyId,
   type BodySystem,
 } from '../../../model/system/body';
+import { targetOf, useSensors } from '../../store/useSensors';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { useVisible } from '../filters/useVisible';
@@ -91,11 +92,16 @@ function visibleRows(
  * The System tab (S2-13): an ARIA tree of the bodies, nested by parent. Click selects,
  * double-click or Enter focuses; Up/Down move (and select), Right/Left expand and collapse or
  * move to the child or parent.
+ *
+ * In the sensors view (S16e-11 in planning/sprint-16e.md) a click, Enter or Space makes a body the target of that view's ship, whose row is
+ * the one marked, and the map's selection and focus stay as they are. Up/Down only move there, as each new target starts its zoom again.
  */
 export function SystemTree() {
   const system = useWorld((s) => s.world.system);
   const expanded = useView((s) => s.expanded);
-  const selected = useView((s) => s.selected);
+  const mapSelected = useView((s) => s.selected);
+  const sensors = useView((s) => s.mainView === 'sensors');
+  const sensorTarget = useSensors(targetOf);
   const { select, focusOn, setExpanded, toggleExpanded, expand } = useView.getState();
   const visible = useVisible()?.bodies ?? null;
   const searching = useView((s) => s.filters.search.trim() !== '');
@@ -105,7 +111,10 @@ export function SystemTree() {
   );
   const [active, setActive] = useState<BodyId>(system.rootId);
   const items = useRef(new Map<BodyId, HTMLLIElement>());
-  const selectedId = selected?.kind === 'body' ? selected.id : null;
+  const selectedId = sensors ? sensorTarget : mapSelected?.kind === 'body' ? mapSelected.id : null;
+  /** Selects a body, in the view shown. */
+  const choose = (id: BodyId) =>
+    sensors ? useSensors.getState().setTarget(id) : select({ kind: 'body', id });
   const current = rows.includes(active) ? active : (selectedId ?? system.rootId);
 
   // A new selection (from the map or the tree) becomes the tree's active row.
@@ -128,7 +137,7 @@ export function SystemTree() {
 
   const moveTo = (id: BodyId) => {
     setActive(id);
-    if (!groupById(id)) select({ kind: 'body', id });
+    if (!groupById(id) && !sensors) choose(id);
     items.current.get(id)?.focus();
   };
 
@@ -152,8 +161,11 @@ export function SystemTree() {
         if (hasChildren && expanded[current]) setExpanded(current, false);
         else if (parent !== null) moveTo(parent);
         break;
+      case ' ':
       case 'Enter':
+        if (e.key === ' ' && !sensors) return;
         if (groupById(current)) toggleExpanded(current);
+        else if (sensors) choose(current);
         else focusOn({ kind: 'body', id: current });
         break;
       default:
@@ -227,9 +239,10 @@ export function SystemTree() {
           className={styles['row']}
           onClick={() => {
             setActive(id);
-            select({ kind: 'body', id });
+            choose(id);
           }}
           onDoubleClick={() => {
+            if (sensors) return;
             focusOn({ kind: 'body', id });
             // A double-click shows the Selection tab (S12-4).
             useView.getState().setInspectorTab('selection');
@@ -251,6 +264,11 @@ export function SystemTree() {
             {GLYPH[body.class]}
           </span>
           <span className={styles['name']}>{body.name}</span>
+          {sensors && id === selectedId && (
+            <span className={styles['target']} aria-hidden="true" title="The telescope's target">
+              ◎
+            </span>
+          )}
           {!body.major && <span className={styles['minor']}>minor</span>}
         </div>
         {isExpanded && (

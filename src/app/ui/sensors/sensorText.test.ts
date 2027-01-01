@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import { FILTERS, SENSORS, TELESCOPES } from '../../../foundation/content/telescopes';
+import { histogramOf } from '../../../model/sensing';
+import { telescopeById } from '../../store/useSensors';
+import {
+  BALANCES,
+  CURVES,
+  bandText,
+  exposureRefusal,
+  fieldRefusal,
+  filterHint,
+  firstStretch,
+  formatElectrons,
+  formatExposure,
+  formatSkyAngle,
+  histogramLine,
+  histogramRows,
+  magnificationText,
+  parseElectrons,
+  parseExposure,
+  parseSkyAngle,
+  SENSOR_HINT,
+  sensorRefusal,
+  SHORTEST,
+  stepExposure,
+  stretchRefusal,
+  telescopeFacts,
+  zoomRefusal,
+} from './sensorText';
+
+describe('integration times (S16e-18)', () => {
+  it('reads well from nanoseconds to an hour', () => {
+    const cases: [number, string][] = [
+      [3e-8, '30.0 ns'],
+      [5.2e-6, '5.20 µs'],
+      [1.8e-5, '18.0 µs'],
+      [9.996e-4, '1.00 ms'],
+      [0.003, '3.00 ms'],
+      [0.45, '450 ms'],
+      [2.7, '2.70 s'],
+      [59.96, '1 min 00 s'],
+      [173, '2 min 53 s'],
+      [3600, '1 h 00 min'],
+    ];
+    for (const [s, text] of cases) expect(formatExposure(s)).toBe(text);
+  });
+
+  it('reads back what it shows, within its rounding, over the whole range', () => {
+    for (let s = 1e-9; s < 3600; s *= 1.37) {
+      const text = formatExposure(s);
+      // Above a minute the seconds are cut off.
+      expect(Math.abs(parseExposure(text, text)! / s - 1), text).toBeLessThan(0.017);
+    }
+  });
+
+  it('takes what people type', () => {
+    expect(parseExposure('250us')).toBeCloseTo(250e-6, 12);
+    expect(parseExposure('250 μs')).toBeCloseTo(250e-6, 12);
+    expect(parseExposure('3ms')).toBeCloseTo(3e-3, 12);
+    expect(parseExposure('1/250')).toBe(1 / 250);
+    expect(parseExposure('1/250 s', '3.00 ms')).toBe(1 / 250);
+    expect(parseExposure('2 min 30 s')).toBe(150);
+    expect(parseExposure('1h')).toBe(3600);
+    // A bare number is in the unit shown.
+    expect(parseExposure('5', '3.00 ms')).toBeCloseTo(5e-3, 12);
+    expect(parseExposure('5', '30.0 µs')).toBeCloseTo(5e-6, 15);
+    expect(parseExposure('5', '2 min 53 s')).toBe(5);
+    expect(parseExposure('5')).toBe(5);
+    for (const bad of ['', 'long', '1/0', '3 km']) expect(parseExposure(bad), bad).toBeNull();
+  });
+
+  it('refuses what no exposure is', () => {
+    expect(exposureRefusal(3600)).toBeNull();
+    expect(exposureRefusal(3601)).toBe('At most 1 h 00 min');
+    expect(exposureRefusal(SHORTEST)).toBeNull();
+    for (const s of [0, -1, NaN]) expect(exposureRefusal(s)).toBe('At least 1.00 ns');
+  });
+
+  it('steps by 1, 2, 5 from end to end and back', () => {
+    const up = [SHORTEST];
+    while (up.at(-1)! < 3600) up.push(stepExposure(up.at(-1)!, true));
+    expect(up.slice(0, 5).map(formatExposure)).toEqual([
+      '1.00 ns',
+      '2.00 ns',
+      '5.00 ns',
+      '10.0 ns',
+      '20.0 ns',
+    ]);
+    expect(up.at(-2)).toBeCloseTo(2000, 6);
+    expect(up).toHaveLength(39);
+    const down = [3600];
+    while (down.at(-1)! > SHORTEST) down.push(stepExposure(down.at(-1)!, false));
+    expect(down).toHaveLength(39);
+    expect(stepExposure(3600, true)).toBe(3600);
+    expect(stepExposure(0.003, true)).toBeCloseTo(0.005, 12);
+    expect(stepExposure(0.003, false)).toBeCloseTo(0.002, 12);
+  });
+});
+
+describe('angles on the sky', () => {
+  it('reads in degrees, minutes or seconds, and back', () => {
+    const deg = Math.PI / 180;
+    expect(formatSkyAngle(60 * deg)).toBe('60.0°');
+    expect(formatSkyAngle(0.045 * deg)).toBe('2.70′');
+    expect(formatSkyAngle((0.0577 / 3600) * deg)).toBe('0.0577″');
+    for (let a = 1e-9; a < 1; a *= 1.7) {
+      const text = formatSkyAngle(a);
+      expect(parseSkyAngle(text)! / a, text).toBeCloseTo(1, 1);
+      expect(parseSkyAngle(text.slice(0, -1), text)).toBe(parseSkyAngle(text));
+    }
+    expect(parseSkyAngle("20'")).toBeCloseTo((20 / 60) * deg, 12);
+    expect(parseSkyAngle('3"')).toBeCloseTo((3 / 3600) * deg, 12);
+    expect(parseSkyAngle('1.5 deg')).toBeCloseTo(1.5 * deg, 12);
+    for (const bad of ['', '0', 'wide', '3 km']) expect(parseSkyAngle(bad), bad).toBeNull();
+  });
+});
+
+describe('telescopes and sensors', () => {
+  it('gives a reason for each sensor a telescope lacks, and none for one it has', () => {
+    for (const t of TELESCOPES) {
+      for (const s of Object.values(SENSORS)) {
+        const refusal = sensorRefusal(t, s);
+        expect(refusal === null, `${t.id} ${s.id}`).toBe(t.sensors.includes(s.id));
+      }
+    }
+    expect(sensorRefusal(telescopeById('hubble-class'), SENSORS.thermal)).toBe(
+      "Its own warmth would drown the world's: it needs optics under 120 K, and these are at 294 K",
+    );
+    expect(sensorRefusal(telescopeById('close-range-camera'), SENSORS.eye)).toBe(
+      'The close-range camera has no eyepiece',
+    );
+  });
+
+  it('has words for every sensor, filter, curve and balance', () => {
+    for (const s of Object.values(SENSORS)) {
+      expect(SENSOR_HINT[s.id]).not.toBe('');
+      for (const f of s.filters) expect(filterHint(s, f)).not.toBe('');
+    }
+    expect(filterHint(SENSORS.ccd, 'red')).toBe('Light from 595 to 690 nm');
+    expect(filterHint(SENSORS.ccd, 'clear')).toBe('All the light from 400 to 690 nm');
+    expect(bandText(SENSORS.thermal, FILTERS.clear)).toBe('8 to 12 µm');
+    expect(CURVES.map((c) => c.id)).toEqual(['linear', 'log']);
+    expect(BALANCES.map((b) => b.label)).toEqual([
+      'To the star',
+      'As counted',
+      'Each band on its own',
+    ]);
+  });
+
+  it('gives the facts of the Hubble class looking at the Moon', () => {
+    const target = { name: 'Moon', distance: 400_000 };
+    const km = (d: number) => `${d.toFixed(3)} km`;
+    expect(telescopeFacts(telescopeById('hubble-class'), SENSORS.ccd, 'green', target, km)).toEqual(
+      [
+        ['Aperture', '2.4 m'],
+        ['Finest detail', '0.0561″'],
+        ['…at Moon', '0.109 km'],
+        ['Optics', 'Not cooled, 294 K'],
+        ['Real field', '2.70′ × 2.70′'],
+      ],
+    );
+  });
+});
+
+describe('zoom', () => {
+  const limits = { min: 1e-6, max: 1e-3 };
+  const at = (field: number) => ({ field, offset: [0, 0] as const });
+  const on = { telescope: telescopeById('class-30m'), sensor: SENSORS.ccd };
+  it('says why it goes no further', () => {
+    expect(zoomRefusal(at(1e-4), limits, true, on)).toBeNull();
+    expect(zoomRefusal(at(1e-4), limits, false, on)).toBeNull();
+    expect(zoomRefusal(at(1e-6), limits, true, on)).toBe('Nearer shows nothing finer');
+    expect(zoomRefusal(at(1e-3), limits, false, on)).toContain('Wide enough');
+    expect(zoomRefusal(at(1e-3), limits, false, { ...on, sensor: SENSORS.eye })).toContain('30 m');
+    expect(fieldRefusal(1e-4, limits)).toBeNull();
+    expect(fieldRefusal(1e-7, limits)).toBe('At least 0.206″ here');
+    expect(fieldRefusal(1, limits)).toBe('At most 3.44′ here');
+  });
+  it('gives the magnification', () => {
+    expect(magnificationText(at(Math.PI / 180))).toBe('×50.0');
+  });
+});
+
+describe('the stretch and the histogram', () => {
+  it('reads and checks the points', () => {
+    expect(formatElectrons(52_000)).toBe('52000 e⁻');
+    expect(formatElectrons(2.345)).toBe('2.3 e⁻');
+    expect(parseElectrons('52000 e⁻')).toBe(52_000);
+    expect(parseElectrons('120')).toBe(120);
+    expect(parseElectrons('many')).toBeNull();
+    const s = { black: 10, white: 100, curve: 'linear' } as const;
+    expect(stretchRefusal(s, 65_000)).toBeNull();
+    expect(stretchRefusal({ ...s, black: 100 }, 65_000)).toBe('Black has to be under white');
+    expect(stretchRefusal({ ...s, white: 70_000 }, 65_000)).toBe('A pixel holds 65000 e⁻');
+    expect(firstStretch(SENSORS.ccd, s)).toBe(s);
+    expect(firstStretch(SENSORS.ccd, null).white).toBe(65_000);
+  });
+  it('says what a picture holds', () => {
+    expect(histogramRows(histogramOf([0, 10, 20, 32_500], 65_000))).toEqual([
+      ['Darkest', '0 e⁻'],
+      ['Mean', '8133 e⁻'],
+      ['Brightest', '32500 e⁻, 50% full'],
+      ['Saturated', 'none'],
+    ]);
+    expect(histogramLine(histogramOf([0, 10, 20, 32_500], 65_000))).toBe(
+      '0 to 32500 e⁻ · mean 8133 · 50% full',
+    );
+    expect(histogramLine(histogramOf([0, 90_000], 65_000))).toMatch(/50\.0% saturated$/);
+    expect(histogramRows(histogramOf([0, 0, 0, 90_000], 65_000)).at(-1)).toEqual([
+      'Saturated',
+      '25.0%',
+    ]);
+  });
+});

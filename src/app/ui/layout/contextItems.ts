@@ -10,6 +10,7 @@ import {
   upcomingEvents,
   type UpcomingEvent,
 } from '../../../model/sim/upcoming';
+import type { BodyId } from '../../../model/system/body';
 import { assertNever } from '../../../model/sim/trajectory';
 import type { World } from '../../../model/sim/world';
 import {
@@ -25,6 +26,8 @@ import { targetChoice } from '../targeting';
 import { isAlive } from '../../../model/sim/stack';
 import type { ProxRef } from '../../../model/sim/proximity';
 import { dockChoice } from '../docking';
+import { NO_SHIPS } from '../sensors/sensorText';
+import { targetOf, useSensors, viewThroughTelescope } from '../../store/useSensors';
 
 export interface ContextItem {
   label: string;
@@ -302,6 +305,7 @@ function inspectItem(target: SelectionRef, d: ContextDeps): ContextItem {
   return {
     label: 'Inspect',
     run: () => {
+      d.view.setMainView('map');
       d.view.select(target);
       d.view.setInspectorTab('selection');
       if (!d.view.rightPanelOpen) d.view.toggleRightPanel();
@@ -309,8 +313,40 @@ function inspectItem(target: SelectionRef, d: ContextDeps): ContextItem {
   };
 }
 
-/** The items for a target, in order. */
+/** View through telescope (S16e-10 in planning/sprint-16e.md): the sensors view, with the body as its ship's target. */
+function telescopeItem(id: BodyId, d: ContextDeps): ContextItem {
+  const item: ContextItem = {
+    label: 'View through telescope',
+    run: () => void viewThroughTelescope(id),
+  };
+  if (!Object.values(d.world.ships).some(isAlive)) item.disabled = NO_SHIPS;
+  else if (d.view.mainView === 'sensors' && targetOf(useSensors.getState()) === id) {
+    item.disabled = 'The telescope is on it already';
+  }
+  return item;
+}
+
+/** What acts on the map and nowhere else, so that choosing it in the sensors view goes there. */
+const ON_MAP: readonly string[] = ['Focus', 'Inspect', 'Preview', 'Preview this time'];
+
+/**
+ * The items for a target, in order. In the sensors view, those that show something on the map say so, and the keys,
+ * which do nothing there, are left out (S16e-10).
+ */
 export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem[] {
+  const items = itemsFor(target, d);
+  if (d.view.mainView === 'map') return items;
+  return items.map((item) => {
+    const there = {
+      ...item,
+      label: ON_MAP.includes(item.label) ? `${item.label} on the map` : item.label,
+    };
+    delete there.key;
+    return there;
+  });
+}
+
+function itemsFor(target: ContextTarget, d: ContextDeps): ContextItem[] {
   const { world, view, acts } = d;
   switch (target.kind) {
     case 'event':
@@ -392,7 +428,8 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
         {
           label: 'Rename',
           run: () => {
-            view.select(target);
+            // Its name is a field in the list, whatever is selected on the map.
+            if (view.mainView === 'map') view.select(target);
             view.setFleetEdit({ id, mode: 'rename' });
           },
         },
@@ -400,6 +437,8 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
         {
           label: 'Delete…',
           run: () => {
+            // The inspector asks, which the map has.
+            view.setMainView('map');
             view.select(target);
             view.setFleetEdit({ id, mode: 'delete' });
           },
@@ -410,6 +449,7 @@ export function contextItems(target: ContextTarget, d: ContextDeps): ContextItem
       return [
         { label: 'Focus', key: 'F', run: () => view.focusOn(target) },
         inspectItem(target, d),
+        telescopeItem(target.id, d),
         ...targetItems({ kind: 'body', id: target.id }, d),
         // Only a minor body has rendezvous (S9-3).
         ...dockItems({ kind: 'body', id: target.id }, d),

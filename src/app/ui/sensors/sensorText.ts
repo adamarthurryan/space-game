@@ -1,0 +1,276 @@
+/**
+ * The words and rules of the sensors view's panel (sprint 16e in planning/sprint-16e.md). Pure. Every value a field shows reads
+ * back as typed input (decision 182).
+ */
+
+import {
+  FILTERS,
+  type Cooling,
+  type Filter,
+  type FilterId,
+  type Sensor,
+  type Telescope,
+} from '../../../foundation/content/telescopes';
+import {
+  bandOf,
+  LONGEST,
+  magnificationOf,
+  sharpness,
+  wavelengthOf,
+  type Balance,
+  type FieldLimits,
+  type Histogram,
+  type Stretch,
+  type View,
+} from '../../../model/sensing';
+import { formatDuration, formatTemperature } from '../format';
+import { parseDuration } from '../parse';
+
+export const NO_SHIPS = 'There is no ship to look from';
+
+/** Three significant figures, whole from 100 on, with the decade of the rounded value: `1.00`, `12.5`, `640`. */
+function threeFigures(x: number): string {
+  if (!(Math.abs(x) > 0)) return '0';
+  const rounded = Number(x.toPrecision(3));
+  return rounded.toFixed(Math.max(0, 2 - Math.floor(Math.log10(Math.abs(rounded)))));
+}
+const roundsTo = (x: number) => Number(x.toPrecision(3));
+
+// Integration times (S16e-18). The automatic ones go from under a microsecond to an hour.
+
+/** Seconds: the shortest that can be set, a choice. The brightest worlds in the largest telescope need some thirty times as long. */
+export const SHORTEST = 1e-9;
+const SUBSECOND: readonly [unit: string, seconds: number][] = [
+  ['ns', 1e-9],
+  ['µs', 1e-6],
+  ['ms', 1e-3],
+  ['s', 1],
+];
+
+/** `30.0 ns`, `5.20 µs`, `3.00 ms`, `2.70 s`, and from a minute on as other durations are: `2 min 53 s`, `1 h 00 min`. */
+export function formatExposure(seconds: number): string {
+  if (roundsTo(seconds) >= 60) return formatDuration(seconds);
+  const [unit, size] =
+    SUBSECOND.find(([, s]) => roundsTo(seconds / s) < 1000) ?? SUBSECOND[SUBSECOND.length - 1]!;
+  return `${threeFigures(seconds / size)} ${unit}`;
+}
+
+/** Seconds from `250 µs` (or `us`), `3ms`, `1/250 s`, `2.7`, `2 min 53 s` or `1 h`. A bare number is in the unit the field shows. */
+export function parseExposure(text: string, shown = ''): number | null {
+  const m = /^\s*(\d+(?:\.\d*)?|\.\d+)(?:\s*\/\s*(\d+(?:\.\d*)?))?\s*(ns|[uµμ]s|ms|s)?\s*$/i.exec(
+    text,
+  );
+  if (!m) return parseDuration(text);
+  // A fraction is a shutter's, in seconds.
+  const bare = m[2] ? 's' : (/^[\d.]+ (ns|µs|ms|s)$/.exec(shown)?.[1] ?? 's');
+  const unit = (m[3] ?? bare).toLowerCase().replace(/[uμµ]s/, 'µs');
+  const size = SUBSECOND.find(([u]) => u === unit)![1];
+  const value = (Number(m[1]) / Number(m[2] ?? 1)) * size;
+  return Number.isFinite(value) ? value : null;
+}
+
+/** Why a time can't be set, or null. */
+export function exposureRefusal(seconds: number): string | null {
+  if (seconds > LONGEST) return `At most ${formatExposure(LONGEST)}`;
+  if (!(seconds >= SHORTEST)) return `At least ${formatExposure(SHORTEST)}`;
+  return null;
+}
+
+/** The next time up or down of 1, 2, 5, 10, 20, 50…, as camera dials have them, within what can be set. */
+export function stepExposure(seconds: number, up: boolean): number {
+  const decade = Math.floor(Math.log10(seconds) + 1e-9);
+  const series = [-1, 0, 1, 2].flatMap((d) => [1, 2, 5].map((k) => k * 10 ** (decade + d)));
+  const next = up
+    ? series.find((s) => s > seconds * 1.001)!
+    : series.filter((s) => s < seconds * 0.999).at(-1)!;
+  return Math.min(LONGEST, Math.max(SHORTEST, next));
+}
+
+// Angles on the sky.
+
+const DEG = Math.PI / 180;
+const ANGLES: readonly [unit: string, rad: number][] = [
+  ['°', DEG],
+  ['′', DEG / 60],
+  ['″', DEG / 3600],
+];
+
+/** `12.5°`, `2.70′`, `0.0577″`: in the largest unit that gives at least 1. */
+export function formatSkyAngle(rad: number): string {
+  const [unit, size] = ANGLES.find(([, s]) => roundsTo(rad / s) >= 1) ?? ANGLES[2]!;
+  return `${threeFigures(rad / size)}${unit}`;
+}
+
+/** rad from `1.5°`, `1.5 deg`, `20′`, `20'`, `3″` or `3"`. A bare number is in the unit the field shows. */
+export function parseSkyAngle(text: string, shown = ''): number | null {
+  const m = /^\s*(\d+(?:\.\d*)?|\.\d+)\s*(°|deg|′|'|″|")?\s*$/i.exec(text);
+  if (!m) return null;
+  const unit = (m[2] ?? shown.at(-1) ?? '°').toLowerCase().replace('deg', '°');
+  const size = ANGLES.find(([u]) => u === unit.replace("'", '′').replace('"', '″'))?.[1] ?? DEG;
+  const rad = Number(m[1]) * size;
+  return rad > 0 ? rad : null;
+}
+
+// Telescopes, sensors and filters.
+
+export const apertureText = ({ aperture }: Telescope): string =>
+  aperture < 1 ? `${Math.round(aperture * 1000)} mm` : `${Number(aperture.toFixed(1))} m`;
+
+/** Why a telescope doesn't carry a sensor, or null if it does. */
+export function sensorRefusal(telescope: Telescope, sensor: Sensor): string | null {
+  if (telescope.sensors.includes(sensor.id)) return null;
+  if (sensor.id === 'eye') return `The ${lower(telescope.name)} has no eyepiece`;
+  return `Its own warmth would drown the world's: it needs optics under ${formatTemperature(sensor.needsBelow ?? 0)}, and these are at ${formatTemperature(telescope.opticsTemperature)}`;
+}
+const lower = (name: string) => name[0]!.toLowerCase() + name.slice(1);
+
+/** What a sensor is, in a line. */
+export const SENSOR_HINT: Readonly<Record<Sensor['id'], string>> = {
+  eye: 'An eye at the eyepiece. It gets used to the light by itself, so there is no exposure to set.',
+  ccd: 'A camera for visible light, which counts it pixel by pixel.',
+  thermal: 'A camera for the heat that a world gives off itself, by day and by night.',
+};
+
+const micrometres = (m: number) => (m * 1e6).toPrecision(2).replace(/\.0$/, '');
+/** `400 to 690 nm`, or `8 to 12 µm`. */
+export function bandText(sensor: Sensor, filter: Filter): string {
+  const [from, to] = bandOf(sensor, filter);
+  return to < 2e-6
+    ? `${Math.round(from * 1e9)} to ${Math.round(to * 1e9)} nm`
+    : `${micrometres(from)} to ${micrometres(to)} µm`;
+}
+export function filterHint(sensor: Sensor, id: FilterId): string {
+  if (id === 'colour') return 'Three exposures, through red, green and blue, put together';
+  return `${id === 'clear' ? 'All the light' : 'Light'} from ${bandText(sensor, FILTERS[id])}`;
+}
+
+const COOLING: Readonly<Record<Cooling, string>> = {
+  warm: 'Not cooled',
+  passive: 'Cold behind a sunshield',
+  active: 'Cooled by a machine',
+};
+
+/** rad: the finest detail through a filter; of a colour picture, in the middle of visible light. */
+export const finestDetail = (telescope: Telescope, sensor: Sensor, filter: FilterId): number =>
+  sharpness(telescope.aperture, wavelengthOf(sensor, FILTERS[filter]));
+
+/** How wide an angle is at a distance: the same unit as the distance. */
+export const spanAt = (rad: number, distance: number): number =>
+  2 * distance * Math.tan(Math.min(rad, 3) / 2);
+
+/** The Facts section: what the telescope is, and what it makes out at the target, whose distance (km) is null without one. */
+export function telescopeFacts(
+  telescope: Telescope,
+  sensor: Sensor,
+  filter: FilterId,
+  target: { name: string; distance: number } | null,
+  formatDistance: (km: number) => string,
+): [string, string][] {
+  const finest = finestDetail(telescope, sensor, filter);
+  const { width, height } = telescope.field;
+  const rows: [string, string][] = [
+    ['Aperture', apertureText(telescope)],
+    ['Finest detail', formatSkyAngle(finest)],
+  ];
+  if (target) rows.push([`…at ${target.name}`, formatDistance(spanAt(finest, target.distance))]);
+  rows.push(
+    ['Optics', `${COOLING[telescope.cooling]}, ${formatTemperature(telescope.opticsTemperature)}`],
+    ['Real field', `${formatSkyAngle(width)} × ${formatSkyAngle(height)}`],
+  );
+  return rows;
+}
+
+// Zoom (S16e-20, S16e-21).
+
+/** Why the view can't go nearer or farther, or null. */
+export function zoomRefusal(
+  { field }: View,
+  { min, max }: FieldLimits,
+  nearer: boolean,
+  { telescope, sensor }: { telescope: Telescope; sensor: Sensor },
+): string | null {
+  // A rounding's difference is no room to zoom in.
+  if (nearer) return field > min * 1.0001 ? null : 'Nearer shows nothing finer';
+  if (field < max * 0.9999) return null;
+  return sensor.id === 'eye'
+    ? `An eye sees no wider through ${apertureText(telescope)}, or has no need to`
+    : 'Wide enough for all that goes with it';
+}
+export function fieldRefusal(field: number, { min, max }: FieldLimits): string | null {
+  // A limit as it is shown can be typed.
+  if (field < min * 0.995) return `At least ${formatSkyAngle(min)} here`;
+  if (field > max * 1.005) return `At most ${formatSkyAngle(max)} here`;
+  return null;
+}
+export const magnificationText = (view: View): string => `×${threeFigures(magnificationOf(view))}`;
+
+// Counts of light: electrons.
+
+const ELECTRONS = 'e⁻';
+/** `52000 e⁻`: whole, as electrons are, but for a mean under 10. */
+export const formatElectrons = (n: number): string =>
+  `${n > 0 && n < 9.95 && !Number.isInteger(n) ? n.toFixed(1) : Math.round(n)} ${ELECTRONS}`;
+export function parseElectrons(text: string): number | null {
+  const m = /^\s*(\d+(?:\.\d*)?|\.\d+)\s*(?:e⁻|e-|e)?\s*$/i.exec(text);
+  return m ? Number(m[1]) : null;
+}
+/** Why two points can't be set, or null. */
+export function stretchRefusal({ black, white }: Stretch, fullWell: number): string | null {
+  if (black < 0) return 'Black is at least 0';
+  if (white > fullWell) return `A pixel holds ${formatElectrons(fullWell)}`;
+  if (!(black < white)) return 'Black has to be under white';
+  return null;
+}
+/** What a stretch set by hand starts from: the picture's own, or else all that a pixel holds. */
+export const firstStretch = (sensor: Sensor, auto: Stretch | null): Stretch =>
+  auto ?? { black: 0, white: sensor.fullWell, curve: 'linear' };
+/** Seconds: what an exposure set by hand starts from without a picture to go by: an ordinary one, a choice. */
+export const FIRST_EXPOSURE = 0.01;
+
+export const CURVES: readonly { id: Stretch['curve']; label: string; title: string }[] = [
+  {
+    id: 'linear',
+    label: 'Linear',
+    title: "As bright as it is: the picture's light is the world's",
+  },
+  { id: 'log', label: 'Log', title: 'Lifts what is dark, to see a night side beside a crescent' },
+];
+export const BALANCES: readonly { id: Balance; label: string; title: string }[] = [
+  { id: 'star', label: 'To the star', title: "White ground in this star's light is white" },
+  { id: 'counted', label: 'As counted', title: 'What the sensor counted in each band, untouched' },
+  {
+    id: 'each',
+    label: 'Each band on its own',
+    title: 'No cast: brings out differences, near what an eye used to the view sees',
+  },
+];
+
+/** A share of the pixels: `none`, `under 0.1%`, `2.5%`. */
+function shareText(share: number): string {
+  if (share <= 0) return 'none';
+  return share < 0.001 ? 'under 0.1%' : `${threeFigures(100 * share)}%`;
+}
+/** The share of the pixels that are full. */
+function saturated(h: Histogram): number {
+  const pixels = h.counts.reduce((sum, n) => sum + n, 0);
+  // The last step is almost full too: only when the brightest pixel is full are they.
+  return h.most >= h.fullWell && pixels > 0 ? h.counts[h.counts.length - 1]! / pixels : 0;
+}
+const fullness = (h: Histogram) => `${Math.round((100 * h.most) / h.fullWell)}% full`;
+/** What the histogram says in words: its darkest and brightest pixels, the mean, and how much of the picture is saturated. */
+export const histogramRows = (h: Histogram): [string, string][] => [
+  ['Darkest', formatElectrons(h.least)],
+  ['Mean', formatElectrons(h.mean)],
+  ['Brightest', `${formatElectrons(h.most)}, ${fullness(h)}`],
+  ['Saturated', shareText(saturated(h))],
+];
+/** The same in a line, for one band of three: `0 to 32500 e⁻ · mean 8133 · 50% full`. */
+export function histogramLine(h: Histogram): string {
+  const bare = (n: number) => formatElectrons(n).replace(` ${ELECTRONS}`, '');
+  const full = saturated(h);
+  return [
+    `${bare(h.least)} to ${formatElectrons(h.most)}`,
+    `mean ${bare(h.mean)}`,
+    full > 0 ? `${shareText(full)} saturated` : fullness(h),
+  ].join(' · ');
+}

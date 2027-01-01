@@ -20,6 +20,7 @@ import { ghostUnderPointer } from '../render/input/pointerInput';
 import { activeKeymap, bindingFor, eventKey, type KeyContext, type KeyId } from './keymap';
 import { warpNodeTarget } from './timeline/warpTo';
 import { quickSave } from '../store/saves';
+import { openSensors } from '../store/useSensors';
 import { useWorld } from '../store/useWorld';
 import { cycleShip, type CycleMode } from './fleet/cycle';
 import { targetChoice, targetRefOf } from './targeting';
@@ -120,6 +121,9 @@ function addNodeKey(): boolean {
  * Looked up when a key is pressed, so a test can replace one.
  */
 export const KEY_HANDLERS: Record<KeyId, (e: KeyboardEvent) => boolean> = {
+  'view-map': () => (useView.getState().setMainView('map'), true),
+  // Nothing without a ship to look from.
+  'view-sensors': () => openSensors(),
   'toggle-x1': () => (useWorld.getState().toggleX1(), true),
   'warp-down': () => (useWorld.getState().warpDown(), true),
   'warp-up': () => (useWorld.getState().warpUp(), true),
@@ -215,8 +219,14 @@ export const KEY_HANDLERS: Record<KeyId, (e: KeyboardEvent) => boolean> = {
   escape: () => {
     // An open tool closes first (S7-22), then a preview ends (S5-13); then the selection is
     // cleared; at the end of the chain, the game menu opens (S10-5). In full screen the first Esc
-    // is the browser's, which leaves it; the menu opens on the next (S12-29).
+    // is the browser's, which leaves it; the menu opens on the next (S12-29). In the sensors view
+    // it goes back to the map (S16e-10): a tool, a preview and the selection there stay as they are.
     const view = useView.getState();
+    if (view.mainView === 'sensors') {
+      if (isFullscreen(document)) return false;
+      view.setMainView('map');
+      return true;
+    }
     if (view.toolDraft) view.closeTool();
     else if (view.preview) view.endPreview();
     else if (view.selected) view.select(null);
@@ -232,9 +242,11 @@ export const KEY_HANDLERS: Record<KeyId, (e: KeyboardEvent) => boolean> = {
   'perf-overlay': () => (useView.getState().togglePerfOverlay(), true),
 };
 
-/** Whether a binding's context holds now (S10-24); `always` and `map` are checked by the caller. */
+/** Whether a binding's context holds now (S10-24); `always` is checked by the caller. */
 function contextHolds(when: KeyContext): boolean {
   const view = useView.getState();
+  if (when === 'view') return true;
+  if (view.mainView !== 'map') return false;
   if (when === 'active-ship') {
     return resolveActiveShip(useWorld.getState().world, view.activeShipId) !== null;
   }
@@ -243,7 +255,7 @@ function contextHolds(when: KeyContext): boolean {
 }
 
 /**
- * The map's keyboard shortcuts, from the keymap (`ui/keymap.ts`, S10-24): each key pressed runs
+ * The keyboard shortcuts of the map and the sensors view, from the keymap (`ui/keymap.ts`, S10-24): each key pressed runs
  * its binding's handler in `KEY_HANDLERS` when the binding's context holds. Ctrl+S (`always`)
  * works everywhere, text fields and the game menu included, and the browser's save dialog is
  * prevented (S10-14). The others are ignored while a text field has focus (and where `ignoredFor`

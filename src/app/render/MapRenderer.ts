@@ -3,7 +3,7 @@
  * `WebGLRenderer`, the scene and camera, a `ResizeObserver` on its container, the map input
  * listeners on the canvas, and the `requestAnimationFrame` loop, which runs the frame stages in
  * the order of `STAGES` (S3-2) and then renders. It is the only place in `render/` that reads the
- * wall clock.
+ * wall clock. The sensors view hides the map and doesn't take it down: see `runHidden`.
  */
 
 import { ACESFilmicToneMapping, Color, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
@@ -175,6 +175,7 @@ export class MapRenderer {
     registerDebug('surfaces', this.surfaces);
     registerDebug('markers', markers);
     registerDebug('gizmo', () => this.gizmo.debug(frame));
+    registerDebug('mapDraws', () => this.renderer.info.render.frame);
     registerDebug('redraw', () => {
       this.renderer.render(this.scene, this.camera);
       return canvas;
@@ -316,6 +317,10 @@ export class MapRenderer {
       pairs: d.proximity.stats.pairSearches,
       alarms: d.alarmStats.schedules,
     };
+    if (useView.getState().mainView !== 'map') {
+      this.runHidden(start);
+      return;
+    }
     this.gizmo.flush();
     mapPerf.push('node edit', performance.now() - start);
     for (const stage of STAGES) {
@@ -337,6 +342,19 @@ export class MapRenderer {
       mapPerf.count('alarm schedules', d.alarmStats.schedules - before.alarms);
     }
     mapPerf.count('draw calls', this.renderer.info.render.calls);
+    mapPerf.endFrame();
+  }
+
+  /**
+   * A frame while another view has the screen (S16e-9 in planning/sprint-16e.md): the clock runs on, as it runs here, and a
+   * preview that now has caught up ends. Nothing else moves and nothing is drawn, so the map comes back as it was left.
+   */
+  private runHidden(start: number): void {
+    this.runStage('clock');
+    this.readViewTime(useWorld.getState().world);
+    const end = performance.now();
+    mapPerf.push('clock', end - start);
+    mapPerf.push('frame', end - start);
     mapPerf.endFrame();
   }
 

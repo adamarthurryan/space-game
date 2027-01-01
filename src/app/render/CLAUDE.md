@@ -3,6 +3,7 @@
 The map, in plain three.js (not React Three Fiber). Imports `store/` and below, never `ui/`.
 
 - `Scene.tsx` hosts `MapRenderer.ts`, which runs the stages of `stages.ts` each frame over one shared `MapFrame` of plain arrays.
+- While the sensors view shows (`useView.mainView`, S16e-9), the map stays mounted and `MapRenderer.runHidden` takes each frame: it advances the clock, which nothing else does, and draws nothing. So only one renderer draws at a time, and the map comes back as it was left. `mapDraws()` of the debug handle counts its pictures, and `sensors()` gives the sensors view's state.
 - `layers/`: one class per kind of object, with `update(frame, view)`, an optional `sync(world)` and `dispose()`. Rebuild three.js objects only when the set of entities changes, never per frame.
 - Projection, picking, decluttering, fades and `camera/` are pure modules, tested without three.js.
 - Positions are float64 and relative to a moving origin before they reach the GPU (`precision.ts`).

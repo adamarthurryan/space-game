@@ -9,14 +9,15 @@ import { ARROW_KEYS } from '../store/orbitKeys';
 /**
  * Where a binding works:
  * - `always`: everywhere, text fields and the game menu included (Ctrl+S);
- * - `map`: while no text field has focus and the game menu is closed, with the exceptions of
- *   `ignoredFor` (Space on buttons, arrows in lists, tabs and menus, S8b-18);
+ * - `view`: on the map and in the sensors view (sprint 16e), while no text field has focus and the game menu is
+ *   closed, with the exceptions of `ignoredFor` (Space on buttons, arrows in lists, tabs and menus, S8b-18);
+ * - `map`: as `view`, and only on the map: in the sensors view the key does nothing (S16e-10);
  * - `active-ship`: as `map`, and only with an active ship (otherwise the key does nothing);
  * - `not-preview`: as `map`, and not while previewing (S5-11).
  */
-export type KeyContext = 'always' | 'map' | 'active-ship' | 'not-preview';
+export type KeyContext = 'always' | 'view' | 'map' | 'active-ship' | 'not-preview';
 
-export type KeyGroup = 'Time' | 'Camera' | 'Ships' | 'Planning' | 'Panels' | 'Game';
+export type KeyGroup = 'Views' | 'Time' | 'Camera' | 'Ships' | 'Planning' | 'Panels' | 'Game';
 
 export interface KeyBinding {
   id: KeyId;
@@ -31,6 +32,8 @@ export interface KeyBinding {
 }
 
 export const KEY_IDS = [
+  'view-map',
+  'view-sensors',
   'toggle-x1',
   'warp-down',
   'warp-up',
@@ -66,23 +69,32 @@ export const KEY_IDS = [
 export type KeyId = (typeof KEY_IDS)[number];
 
 export const KEYMAP: readonly KeyBinding[] = [
+  // Views (S16e-10 in planning/sprint-16e.md)
+  { id: 'view-map', keys: ['m', 'M'], label: 'Map', group: 'Views', when: 'view' },
+  {
+    id: 'view-sensors',
+    keys: ['s', 'S'],
+    label: 'Sensors: the picture through a telescope on a ship',
+    group: 'Views',
+    when: 'view',
+  },
   // Time (S10-4, S2-20, S5-3 to S5-5)
-  { id: 'toggle-x1', keys: [' '], label: '×1 ↔ the last warp', group: 'Time', when: 'map' },
-  { id: 'warp-down', keys: [','], label: 'Warp down', group: 'Time', when: 'map' },
-  { id: 'warp-up', keys: ['.'], label: 'Warp up', group: 'Time', when: 'map' },
+  { id: 'toggle-x1', keys: [' '], label: '×1 ↔ the last warp', group: 'Time', when: 'view' },
+  { id: 'warp-down', keys: [','], label: 'Warp down', group: 'Time', when: 'view' },
+  { id: 'warp-up', keys: ['.'], label: 'Warp up', group: 'Time', when: 'view' },
   {
     id: 'warp-next-event',
     keys: ['>'],
     label: 'Warp to the next event of the shown ships',
     group: 'Time',
-    when: 'map',
+    when: 'view',
   },
   {
     id: 'warp-next-node',
     keys: ['g', 'G'],
     label: "Warp to the active ship's next node",
     group: 'Time',
-    when: 'active-ship',
+    when: 'view',
   },
   // Camera (S2-12, S2-20, S8b-17)
   { id: 'focus', keys: ['f', 'F'], label: 'Focus the selection', group: 'Camera', when: 'map' },
@@ -156,8 +168,8 @@ export const KEYMAP: readonly KeyBinding[] = [
     when: 'active-ship',
   },
   // Panels
-  { id: 'tab-system', keys: ['1'], label: 'System tab', group: 'Panels', when: 'map' },
-  { id: 'tab-fleets', keys: ['2'], label: 'Fleets tab', group: 'Panels', when: 'map' },
+  { id: 'tab-system', keys: ['1'], label: 'System tab', group: 'Panels', when: 'view' },
+  { id: 'tab-fleets', keys: ['2'], label: 'Fleets tab', group: 'Panels', when: 'view' },
   { id: 'labels', keys: ['l', 'L'], label: 'Labels on or off', group: 'Panels', when: 'map' },
   {
     id: 'orbit-lines',
@@ -171,7 +183,7 @@ export const KEYMAP: readonly KeyBinding[] = [
     keys: ['\\'],
     label: 'Hide or show both side panels',
     group: 'Panels',
-    when: 'map',
+    when: 'view',
   },
   // S12-5
   {
@@ -187,16 +199,16 @@ export const KEYMAP: readonly KeyBinding[] = [
     keys: ['z', 'Z'],
     label: 'Full screen on or off',
     group: 'Panels',
-    when: 'map',
+    when: 'view',
   },
   // Game (S7-22, S10-5, S10-14)
   {
     id: 'escape',
     keys: ['Escape'],
     label:
-      'Close the tool, end the preview, clear the selection, or open the menu (in full screen, the first Esc leaves it)',
+      'On the map: close the tool, end the preview, clear the selection, or open the menu. In the sensors view: back to the map (in full screen, the first Esc leaves it)',
     group: 'Game',
-    when: 'map',
+    when: 'view',
   },
   {
     id: 'quick-save',
@@ -205,18 +217,19 @@ export const KEYMAP: readonly KeyBinding[] = [
     group: 'Game',
     when: 'always',
   },
-  { id: 'shortcuts', keys: ['?'], label: 'Keyboard shortcuts', group: 'Game', when: 'map' },
+  { id: 'shortcuts', keys: ['?'], label: 'Keyboard shortcuts', group: 'Game', when: 'view' },
   {
     id: 'perf-overlay',
     keys: ['`'],
     label: 'Performance overlay (dev builds)',
     group: 'Game',
-    when: 'map',
+    when: 'view',
     dev: true,
   },
 ];
 
 export const KEY_GROUPS: readonly KeyGroup[] = [
+  'Views',
   'Time',
   'Camera',
   'Ships',
@@ -251,7 +264,7 @@ export function bindingFor(
 
 /**
  * Pairs of contexts that can't hold at once, so a key may be bound in both. None yet: `always`
- * includes the rest, which are all map focus, and an active ship can be flown outside a preview.
+ * includes the rest, `view` includes `map`, and an active ship can be flown outside a preview.
  */
 const EXCLUSIVE_CONTEXTS: readonly (readonly [KeyContext, KeyContext])[] = [];
 
@@ -287,7 +300,8 @@ export function keyLabels(b: KeyBinding): string[] {
 /** What the sheet notes about a binding's context, or null. */
 export const CONTEXT_NOTES: Record<KeyContext, string | null> = {
   always: 'also in text fields and the menu',
-  map: null,
-  'active-ship': 'needs an active ship',
-  'not-preview': 'not in a preview',
+  view: null,
+  map: 'map only',
+  'active-ship': 'map only, needs an active ship',
+  'not-preview': 'map only, not in a preview',
 };

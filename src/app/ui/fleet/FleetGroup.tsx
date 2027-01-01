@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import type { FleetId } from '../../../model/sim/fleet';
+import type { ShipId } from '../../../model/sim/ship';
 import { sameRef, useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { openContextMenuAt } from '../layout/contextItems';
@@ -82,15 +83,19 @@ export function FleetGroup({
   setRenaming,
   dragging,
   onDragState,
+  selectedShip,
 }: {
   group: FleetGroupData;
   renaming: boolean;
   setRenaming(id: FleetId | null): void;
   dragging: boolean;
   onDragState(dragging: boolean): void;
+  /** The marked row: the map's selection, or the sensors view's ship there. */
+  selectedShip: ShipId | null;
 }) {
   const selected = useView((s) => s.selected);
   const collapsed = useView((s) => !!s.collapsedFleets[group.id ?? 'unassigned']);
+  const sensors = useView((s) => s.mainView === 'sensors');
   const { select, toggleFleetCollapsed } = useView.getState();
   const [over, setOver] = useState(false);
   const key = group.id ?? 'unassigned';
@@ -117,9 +122,13 @@ export function FleetGroup({
       <div
         id={headerId}
         className={`${styles['header']} ${over ? styles['dropTarget'] : ''}`}
-        aria-selected={fleetRef ? sameRef(selected, fleetRef) : false}
+        aria-selected={fleetRef && !sensors ? sameRef(selected, fleetRef) : false}
         data-fleet-header={key}
-        onClick={() => fleetRef && select(fleetRef)}
+        onClick={() => {
+          // A fleet has no telescope: in the sensors view its header only opens and closes it.
+          if (sensors) toggleFleetCollapsed(key);
+          else if (fleetRef) select(fleetRef);
+        }}
         onDoubleClick={() => group.id && setRenaming(group.id)}
         onContextMenu={(e) => fleetRef && openContextMenuAt(e, fleetRef)}
         onDragOver={onDragOver}
@@ -163,12 +172,7 @@ export function FleetGroup({
       </div>
       {!collapsed &&
         group.rows.map((r) => (
-          <ShipRow
-            key={r.id}
-            row={r}
-            selected={selected?.kind === 'ship' && selected.id === r.id}
-            onDragState={onDragState}
-          />
+          <ShipRow key={r.id} row={r} selected={selectedShip === r.id} onDragState={onDragState} />
         ))}
     </div>
   );

@@ -20,3 +20,8 @@
 .shell[data-right='closed'] {
   --right-col: 0px;
 }
+
+/* A view that takes the focus on a switch is no control: no ring round the whole of it. */
+.shell > main:focus {
+  outline: none;
+}

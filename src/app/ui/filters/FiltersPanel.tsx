@@ -7,6 +7,7 @@ import {
   type MapLayers,
   type TrajectoryFilter,
 } from '../../store/mapFilters';
+import { useSensors } from '../../store/useSensors';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import styles from './FiltersPanel.module.css';
@@ -64,11 +65,16 @@ export function FiltersPanel() {
     const body = bodyOrder(world.system).find((id) =>
       matchesSearch(world.system.bodies[id]!.name, q),
     );
+    // In the sensors view, as a click on its row there (S16e-11).
+    const { mainView } = useView.getState();
+    const { setTarget, selectShip } = useSensors.getState();
+    if (body && mainView === 'sensors') return setTarget(body);
     if (body) return focusOn({ kind: 'body', id: body });
     const ship = Object.values(world.ships)
       .sort((a, b) => a.seq - b.seq)
       .find((s) => isAlive(s) && matchesSearch(s.name, q));
-    if (ship) focusOn({ kind: 'ship', id: ship.id });
+    if (ship && mainView === 'sensors') selectShip(ship.id);
+    else if (ship) focusOn({ kind: 'ship', id: ship.id });
   };
 
   return (

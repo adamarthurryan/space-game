@@ -11,6 +11,7 @@ import { surfaceInputOf } from '../../../model/surface/input';
 import { interiorHeat, lifeUnderIce, massLost } from '../../../model/system/recordFacts';
 import { useSettings } from '../../store/settings';
 import { useSystemRecord, type RecordState } from '../../store/systemRecord';
+import { sensorShips, viewThroughTelescope } from '../../store/useSensors';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import {
@@ -22,6 +23,7 @@ import {
   formatMass,
   formatScientific,
 } from '../format';
+import { NO_SHIPS } from '../sensors/sensorText';
 import { useFormat } from '../useFormat';
 import { bodyDetails } from './bodyDetails';
 import styles from './BodyInspector.module.css';
@@ -171,6 +173,7 @@ export function BodyInspector() {
           Focus
         </button>
         <TargetButton target={{ kind: 'body', id: body.id }} />
+        <TelescopeButton id={body.id} name={body.name} />
         {!body.major && <DockWithButton target={{ kind: 'body', id: body.id }} />}
       </div>
       {star && (
@@ -250,6 +253,24 @@ export function BodyInspector() {
         </Section>
       )}
     </section>
+  );
+}
+
+/** View through telescope (S16e-10 in planning/sprint-16e.md): the sensors view, on the active ship if there is one. */
+function TelescopeButton({ id, name }: { id: BodyId; name: string }) {
+  const world = useWorld((s) => s.world);
+  useWorld((s) => s.version);
+  const none = sensorShips(world).length === 0;
+  return (
+    <button
+      type="button"
+      className={styles['action']}
+      disabled={none}
+      title={none ? NO_SHIPS : `See ${name} through a telescope on a ship, in the sensors view`}
+      onClick={() => viewThroughTelescope(id)}
+    >
+      View through telescope
+    </button>
   );
 }
 

@@ -49,7 +49,7 @@ function useWidth(el: HTMLElement | null): number {
  * the time under the pointer until release; a click, on an event or anywhere else (S6-30),
  * keeps the preview there until Esc or Now. The axis spans a fixed 10 years, so its ticks never
  * move, and the time past the latest shown prediction is shaded (S5b-23, S5b-24 in
- * planning/archive/sprint-5b.md).
+ * planning/archive/sprint-5b.md). In the sensors view the strip doesn't preview, and a click on an event shows it on the map.
  */
 export function TimelineStrip() {
   useWorld((s) => s.version);
@@ -116,6 +116,8 @@ export function TimelineStrip() {
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     const view = useView.getState();
+    // A preview is the map's: the sensors view shows now (S16e-17). Its events can be clicked, which goes to the map.
+    if (view.mainView !== 'map') return;
     const r = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - r.left;
     const p = view.preview;
@@ -212,6 +214,7 @@ export function TimelineStrip() {
         // A burn's click selects its node and previews the node's time (S11-24).
         const onClick = () => {
           const view = useView.getState();
+          view.setMainView('map');
           const nodeId = isBurnEvent(e) ? e.nodeId : undefined;
           if (nodeId !== undefined) view.select({ kind: 'node', shipId: e.shipId, id: nodeId });
           const t = nodeId !== undefined ? (e.nodeT ?? e.t) : e.t;

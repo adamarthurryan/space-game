@@ -1,9 +1,12 @@
 import { memo, type DragEvent } from 'react';
+import { useSensors } from '../../store/useSensors';
 import { useView } from '../../store/useView';
 import { openContextMenuAt } from '../layout/contextItems';
 import styles from './FleetsTab.module.css';
 import { withUnits } from '../layout/Readout';
 import { sameRow, type ShipRowData } from './shipRows';
+
+const inSensors = () => useView.getState().mainView === 'sensors';
 
 /** The drag data type of a ship row (S6-6). */
 export const SHIP_DRAG_TYPE = 'application/x-space-game-ship';
@@ -48,8 +51,13 @@ function ShipRowView({
       className={`${styles['row']} ${row.destroyed ? styles['destroyed'] : ''} ${
         row.depth === 1 ? styles['member'] : ''
       }`}
-      onClick={() => select({ kind: 'ship', id: row.id })}
+      onClick={() => {
+        // In the sensors view: the ship to look from (S16e-11). A destroyed one has no telescope left.
+        if (inSensors()) useSensors.getState().selectShip(row.id);
+        else select({ kind: 'ship', id: row.id });
+      }}
       onDoubleClick={() => {
+        if (inSensors()) return;
         focusOn({ kind: 'ship', id: row.id });
         // A double-click shows the Selection tab (S12-4).
         useView.getState().setInspectorTab('selection');

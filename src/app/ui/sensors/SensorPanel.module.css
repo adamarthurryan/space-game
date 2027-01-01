@@ -1,0 +1,177 @@
+.name {
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: 600;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--color-text-dim);
+}
+
+.hint {
+  margin: var(--space-1) 0;
+  color: var(--color-text-dim);
+  font-size: var(--font-size-small);
+}
+
+.label {
+  margin: var(--space-2) 0 var(--space-1);
+  color: var(--color-text-dim);
+  font-size: inherit;
+  font-weight: 400;
+}
+
+/* One of several, in a row (as the Fleets tab's status filter). */
+.choice {
+  display: flex;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.choice button {
+  flex: 1;
+  min-width: 0;
+  padding: 2px var(--space-1);
+  border: none;
+  background: transparent;
+  color: var(--color-text-dim);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* …or under each other, as the lists of the left sidebar. */
+.list {
+  display: grid;
+}
+
+.list button {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 2px var(--space-1);
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.detail {
+  color: var(--color-text-dim);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.choice button:hover:not(:disabled) {
+  color: var(--color-text);
+}
+
+.list button:hover:not(:disabled) {
+  background: var(--color-panel-raised);
+}
+
+.choice button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.choice button[aria-checked='true'] {
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  color: var(--color-text);
+}
+
+.list button[aria-checked='true'] {
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+
+.choice button:focus-visible,
+.list button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A field between its − and +. */
+.stepped {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: var(--space-1);
+  margin: var(--space-1) 0;
+}
+
+/* Beside the input, which is under its label: a line of text and the gap. */
+.stepped > button {
+  width: 26px;
+  height: 25px;
+  margin-top: 20px;
+}
+
+.stepped > button,
+.button {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-panel-raised);
+  cursor: pointer;
+}
+
+.button {
+  margin-top: var(--space-1);
+}
+
+.stepped > button:hover:not(:disabled),
+.button:hover {
+  border-color: var(--color-text-dim);
+}
+
+.stepped > button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The black and the white point. */
+.points {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 var(--space-2);
+}
+
+.histograms {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.histogram {
+  margin: 0;
+}
+
+.histogram figcaption {
+  color: var(--color-text-dim);
+  font-size: var(--font-size-small);
+}
+
+.histogram svg {
+  display: block;
+  width: 100%;
+  height: 40px;
+  margin-bottom: var(--space-1);
+  background: var(--color-map-bg);
+}
+
+.counts {
+  fill: var(--color-text-dim);
+}
+
+/* Lines keep their width, as the plot is stretched to the panel's. */
+.point,
+.full {
+  stroke: var(--color-accent);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.full {
+  stroke: var(--color-warning);
+}

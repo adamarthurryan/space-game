@@ -1,5 +1,6 @@
 import { isBurning } from '../../../model/sim/stack';
 import { useView } from '../../store/useView';
+import { openSensors } from '../../store/useSensors';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { Section } from '../layout/Section';
 import { useFormat } from '../useFormat';
@@ -12,7 +13,7 @@ import { useInspectorTime } from './useInspectorTime';
 
 /**
  * The ★ tab of the right sidebar (S12-2 in planning/archive/sprint-12.md): the controls that need the
- * active ship, whatever is selected. A compact header (name, status, Focus, the Δv left), then
+ * active ship, whatever is selected. A compact header (name, status, Focus, Telescope (S16e-10), the Δv left), then
  * Plan (the node list, the node editor, Plan ▾ and the tool panel), Burn while one runs (unless
  * its node is selected, whose editor shows it), and
  * Target: the same components, and section IDs, as the ship inspector's, so open and closed
@@ -49,6 +50,14 @@ export function ActiveShipPanel({ id }: { id: string }) {
           onClick={() => useView.getState().focusOn({ kind: 'ship', id })}
         >
           Focus
+        </button>
+        <button
+          type="button"
+          className={styles['action']}
+          title={`Look through a telescope on ${d.name}: the sensors view (S)`}
+          onClick={() => openSensors({ ship: id })}
+        >
+          Telescope
         </button>
       </div>
       <PlanSection shipId={id} />

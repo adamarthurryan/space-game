@@ -23,6 +23,7 @@ import { targetObject } from '../../../model/sim/proximity';
 import { resolveActiveShip, useView } from '../../store/useView';
 import { defaultBody } from '../../store/viewHint';
 import { NO_ACTIVE_SHIP } from '../targeting';
+import { useSensors } from '../../store/useSensors';
 import { useWorld } from '../../store/useWorld';
 import styles from './SpawnShipForm.module.css';
 
@@ -227,7 +228,9 @@ export function SpawnShipForm() {
       return;
     }
     // Selected and flashed, so it can be found; not focused or flown (S5b-6, S5b-11).
-    select({ kind: 'ship', id: result.value });
+    // In the sensors view the map's selection stays, and the new ship is the one to look from (S16e-11).
+    if (useView.getState().mainView === 'sensors') useSensors.getState().selectShip(result.value);
+    else select({ kind: 'ship', id: result.value });
     flashObject({ kind: 'ship', id: result.value });
     setSpawnFormOpen(false);
   }

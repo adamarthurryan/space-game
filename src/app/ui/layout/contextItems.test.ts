@@ -149,6 +149,7 @@ describe('context menu items (S6-19)', () => {
     expect(labels(items({ kind: 'body', id: 'moon' }))).toEqual([
       'Focus',
       'Inspect',
+      'View through telescope',
       'Set as target',
     ]);
   });

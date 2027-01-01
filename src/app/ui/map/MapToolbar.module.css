@@ -3,7 +3,9 @@
   top: 8px;
   left: 8px;
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
+  max-width: calc(100% - 16px);
   z-index: 1;
 }
 
@@ -14,6 +16,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   color: var(--color-text-dim);
+  white-space: nowrap;
   cursor: pointer;
 }
 

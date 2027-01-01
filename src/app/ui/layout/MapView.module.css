@@ -6,3 +6,8 @@
   overflow: hidden;
   background: var(--color-map-bg);
 }
+
+/* Under the sensors view (S16e-9): laid out as ever, and not seen. */
+.map[inert] {
+  opacity: 0;
+}

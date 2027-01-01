@@ -47,3 +47,36 @@
 .warning {
   color: var(--color-warning);
 }
+
+/* Map and Sensors (S16e-10): as the sidebars' tabs, on the bar's lower edge. */
+.tabs {
+  display: flex;
+  align-self: stretch;
+  margin-left: var(--space-2);
+}
+
+.tab {
+  padding: 2px var(--space-3) 0;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-dim);
+  cursor: pointer;
+}
+
+.tab:hover:not(:disabled) {
+  color: var(--color-text);
+}
+
+.tab:disabled {
+  opacity: 0.5;
+}
+
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab[aria-selected='true'] {
+  color: var(--color-text);
+  border-bottom-color: var(--color-accent);
+}

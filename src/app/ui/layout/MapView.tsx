@@ -4,10 +4,8 @@ import { Notifications } from '../alarms/Notifications';
 import { MapToolbar } from '../map/MapToolbar';
 import { SurfaceProgress } from '../map/SurfaceProgress';
 import { PreviewBadge } from './PreviewBadge';
-import { useMapKeys } from '../useMapKeys';
 import styles from './MapView.module.css';
 
-/** Hosts the 3D map, filling its grid cell, with the map toolbar and keyboard shortcuts. */
 /** Controls on the map keep focus; elsewhere a press moves focus off panels and fields. */
 const MAP_CONTROLS = 'button, input, select, textarea, a, [role="menu"], [role="dialog"]';
 
@@ -22,20 +20,37 @@ function blurOnMapPress(e: { target: EventTarget | null }): void {
   if (active instanceof HTMLElement && active !== document.body) active.blur();
 }
 
-export function MapView() {
-  useMapKeys();
+/**
+ * Hosts the 3D map, filling its grid cell, with the map toolbar.
+ *
+ * While the sensors view has the screen (S16e-9 in planning/sprint-16e.md) the map stays mounted under it, out of reach of pointer, keys
+ * and screen readers, and its renderer draws nothing: so it comes back at once and as it was left, and the game's clock,
+ * which its frame loop runs, goes on. It is see-through and not `hidden`, so that it keeps its size and its labels their places.
+ */
+export function MapView({ hidden = false }: { hidden?: boolean }) {
   return (
-    <main className={styles['map']} aria-label="System map" onPointerDown={blurOnMapPress}>
+    <main
+      className={styles['map']}
+      id="map-view"
+      aria-label="System map"
+      aria-hidden={hidden || undefined}
+      inert={hidden}
+      onPointerDown={blurOnMapPress}
+    >
       <Scene
         formatDistance={formatDistance}
         formatCountdown={formatCountdown}
         formatCloseDistance={formatCloseDistance}
         formatCloseSpeed={formatCloseSpeed}
       />
-      <MapToolbar />
-      <SurfaceProgress />
-      <PreviewBadge />
-      <Notifications />
+      {!hidden && (
+        <>
+          <MapToolbar />
+          <SurfaceProgress />
+          <PreviewBadge />
+          <Notifications />
+        </>
+      )}
     </main>
   );
 }
