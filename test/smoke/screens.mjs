@@ -5,7 +5,7 @@
 //   SCREENS_DIR=<out-dir> node test/smoke/screens.mjs
 //
 // The pictures go to the folder given (default test/smoke/out/screens, git-ignored), named
-// 01-start.png to 26-sensors.png, so a before and an after run can be compared side by side.
+// 01-start.png to 35-….png (27 on: three worlds through three telescopes, sprint 16e), so a before and an after run can be compared side by side.
 // It fails only if the app can't be driven; it checks nothing else.
 
 import { mkdirSync } from 'node:fs';
@@ -309,6 +309,58 @@ async function run(page) {
   // The sensors view (sprint 16e).
   await page.keyboard.press('s');
   await shot(page, '26-sensors');
+  await store(page, (g) => g.view.getState().setMainView('map'));
+  await throughTelescopes(page);
+}
+
+/** What to look at, from where (km from `from`, and degrees round from under its star), through which telescopes. */
+const SIGHTS = [
+  { name: 'giant', target: 'saturn', from: 'titan', km: 20_000, phase: 30 },
+  { name: 'near', target: 'earth', from: 'earth', km: 60_000, phase: 70 },
+  { name: 'far', target: 'europa', from: 'earth', km: 300_000, phase: 180 },
+];
+const TELESCOPES = ['close-range-camera', 'hubble-class', 'class-30m'];
+
+/** Three worlds through three telescopes, each by its CCD: one picture after another, each framed afresh. */
+async function throughTelescopes(page) {
+  await page.goto(url);
+  await page.waitForFunction(() => window.__spaceGame?.frame);
+  await store(page, (g) => g.freeze(true));
+  let number = 27;
+  for (const sight of SIGHTS) {
+    const ship = await page.evaluate(async ({ from, km, phase }) => {
+      const g = window.__spaceGame;
+      const { bodyStateIn } = await import('/src/model/system/body.ts');
+      const { world, spawnShip } = g.world.getState();
+      const { system, clock } = world;
+      const sun = bodyStateIn(system, system.rootId, from, clock.t).r;
+      const way = Math.atan2(sun.y, sun.x) + (phase * Math.PI) / 180;
+      const r = { x: km * Math.cos(way), y: km * Math.sin(way), z: 0 };
+      const orbit = { parentId: from, t: clock.t, r, v: { x: 0, y: 0, z: 0.1 } };
+      const made = spawnShip({ designId: 'starship', orbit });
+      if (!made.ok) throw new Error(made.error);
+      g.view.getState().setMainView('sensors');
+      return made.value;
+    }, sight);
+    for (const telescope of TELESCOPES) {
+      await store(
+        page,
+        (g, ship, target, telescope) => {
+          const s = g.sensorsStore.getState();
+          s.selectShip(ship);
+          s.setTarget(target);
+          s.setTelescope(telescope);
+          s.frameTarget();
+        },
+        ship,
+        sight.target,
+        telescope,
+      );
+      // Its maps, and the exposure after them.
+      await sleep(5000);
+      await shot(page, `${number++}-sensors-${sight.name}-${telescope}`);
+    }
+  }
 }
 
 const server = await startServer();

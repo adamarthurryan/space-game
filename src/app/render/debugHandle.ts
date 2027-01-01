@@ -74,6 +74,13 @@ interface DebugSources {
   approachLayer?: ApproachGhostLayer;
   /** How many pictures the map has drawn. */
   mapDraws?: () => number;
+  /** The sensors view's picture, while there is one (sprint 16e's step 11). */
+  sensorPicture?: {
+    state: () => object;
+    pixel: (x: number, y: number) => object;
+    sum: (x: number, y: number, half: number) => object;
+    hold: (seed: number | null) => void;
+  } | null;
   /** Draws the scene once more as it stands, and gives its canvas, to be read before the browser clears it. */
   redraw?: () => HTMLCanvasElement;
 }
@@ -805,8 +812,11 @@ function createProbes() {
     mapDraws() {
       return sources.mapDraws?.() ?? 0;
     },
-    /** The sensors view (sprint 16e): its state, the chosen sensor's settings, its target, and the view as drawn. */
-    sensors() {
+    /**
+     * The sensors view (sprint 16e): its state, the chosen sensor's settings, its target, and the view as drawn. `picture` is what was last drawn
+     * (`SensorRenderer`): where each body is in it, and as what. `pixels`, from its left and bottom edges, are asked for at each step of it.
+     */
+    sensors(pixels: readonly (readonly [number, number])[] = []) {
       const s = useSensors.getState();
       const { ship, telescope, sensor, targets, reading } = s;
       return {
@@ -818,7 +828,17 @@ function createProbes() {
         target: targetOf(s),
         settings: settingsOf(s),
         view: shownView(s),
+        picture: sources.sensorPicture?.state() ?? null,
+        pixels: pixels.map(([x, y]) => sources.sensorPicture?.pixel(x, y) ?? null),
       };
+    },
+    /** The light of a square of the sensors view's picture about a place in it, `half` pixels to each side, as the optics leave it: W/m²/sr by channel, added up. */
+    sensorLight(x: number, y: number, half: number) {
+      return sources.sensorPicture?.sum(x, y, half) ?? null;
+    },
+    /** Holds the grain of the sensors view's pictures still, by a whole number, or with null lets it go. */
+    holdGrain(seed: number | null) {
+      sources.sensorPicture?.hold(seed);
     },
     sensorsStore: useSensors,
     saves: useSaves,

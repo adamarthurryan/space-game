@@ -10,6 +10,7 @@ import {
   AUTO_FILL,
   autoExposure,
   autoStretch,
+  autoStretchOf,
   balanceOf,
   BAND_RANGES,
   blurPixels,
@@ -21,13 +22,18 @@ import {
   eyepieceBrightness,
   fieldLimits,
   FINEST_PX,
+  grain,
+  hides,
   histogramOf,
+  jinc,
   LONGEST,
   luminanceOf,
   magnificationOf,
   noiseOf,
   pixelAngleOf,
   pointFlux,
+  pointReach,
+  pointShare,
   PUPIL,
   radiance,
   response,
@@ -407,5 +413,90 @@ describe('the eye', () => {
     expect(eyepieceBrightness(0.1, 6 * least)).toBeCloseTo(1 / 36, 12);
     expect(eyepieceBrightness(0.1, least / 3)).toBe(1);
     expect(magnificationOf({ field: APPARENT_FIELD / 50, offset: [0, 0] })).toBeCloseTo(50, 9);
+  });
+});
+
+describe('a point (S16e-24)', () => {
+  const sumOf = (finest: number, half: number, at = 0.3) => {
+    let sum = 0;
+    for (let y = -half; y <= half; y++)
+      for (let x = -half; x <= half; x++) sum += pointShare(x - at, y - 0.1, finest);
+    return sum;
+  };
+
+  it('spreads all its light, whether its rings are drawn or not', () => {
+    expect(sumOf(0.05, 4)).toBeCloseTo(1, 4);
+    expect(sumOf(1.5, 10)).toBeCloseTo(1, 4);
+    // The rest of the rings' light is farther out: 1.7% past this many rings (Born and Wolf: J₀² + J₁² of the radius).
+    for (const finest of [3, 8]) expect(sumOf(finest, 100)).toBeGreaterThan(0.97);
+    for (const finest of [3, 8]) expect(sumOf(finest, 100)).toBeLessThan(1.005);
+  });
+
+  it('has its first dark ring at the finest detail, and its first bright one at 1.75% of the middle', () => {
+    expect(Math.abs(jinc(1.22 * Math.PI))).toBeLessThan(1e-3);
+    expect(jinc(5.1356) ** 2).toBeCloseTo(0.0175, 4);
+    expect(jinc(0)).toBeCloseTo(1, 9);
+    expect(pointShare(20, 0, 20)).toBeLessThan(0.002 * pointShare(0, 0, 20));
+  });
+
+  it('reaches as far as its light is not too faint', () => {
+    for (const finest of [0.5, 5]) {
+      const reach = pointReach(finest, 1e-5);
+      for (const further of [0, 1.3, 2.7, 9.1])
+        expect(pointShare(reach + further, 0, finest)).toBeLessThan(1.05e-5);
+    }
+  });
+});
+
+describe('grain', () => {
+  it('is a bell curve of spread 1 about 0, and apart in each band', () => {
+    const all: number[][] = [];
+    for (let y = 0; y < 200; y++) for (let x = 0; x < 200; x++) all.push([...grain(x, y, 5)]);
+    for (const k of [0, 1, 2]) {
+      const mean = all.reduce((s, g) => s + g[k]!, 0) / all.length;
+      const spread = Math.sqrt(all.reduce((s, g) => s + g[k]! ** 2, 0) / all.length);
+      expect(Math.abs(mean)).toBeLessThan(0.02);
+      expect(spread).toBeCloseTo(1, 1);
+      const within = all.filter((g) => Math.abs(g[k]!) < 1).length / all.length;
+      expect(within).toBeCloseTo(0.683, 1);
+    }
+    const together = all.reduce((s, g) => s + g[0]! * g[1]!, 0) / all.length;
+    expect(Math.abs(together)).toBeLessThan(0.02);
+  });
+
+  it("is a pixel's own in each picture, and the same again", () => {
+    expect(grain(3, 4, 1)).toEqual(grain(3, 4, 1));
+    expect(grain(3, 4, 1)).not.toEqual(grain(3, 4, 2));
+    expect(grain(3, 4, 1)).not.toEqual(grain(4, 3, 1));
+  });
+});
+
+describe('what hides what', () => {
+  const at = (x: number, y = 0) => ({ x, y, z: 0 });
+  it('a ball between the viewer and a place, and none beside, behind or past it', () => {
+    expect(hides(at(100, 5), 10, at(1000))).toBe(true);
+    expect(hides(at(100, 15), 10, at(1000))).toBe(false);
+    expect(hides(at(-100), 10, at(1000))).toBe(false);
+    expect(hides(at(2000), 10, at(1000))).toBe(false);
+  });
+});
+
+describe('the stretch of a colour picture', () => {
+  const h = (least: number, most: number) => ({
+    counts: [],
+    fullWell: 65_000,
+    least,
+    most,
+    mean: most / 2,
+  });
+  it('is one for its bands, after their balance, and never past a full well', () => {
+    const three = [h(50, 20_000), h(10, 10_000), h(40, 5000)];
+    expect(autoStretchOf(three, [1, 1.5, 2])).toEqual({
+      black: 15,
+      white: 20_000,
+      curve: 'linear',
+    });
+    expect(autoStretchOf(three, [1, 1, 20]).white).toBe(65_000);
+    expect(autoStretchOf([three[0]!], [9, 9, 9])).toEqual(autoStretch(three[0]!));
   });
 });

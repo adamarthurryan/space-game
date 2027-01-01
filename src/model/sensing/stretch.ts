@@ -70,11 +70,24 @@ const LOG = 1000;
 
 /**
  * A count as the screen shows it, 0 to 1: linear light, which still needs the screen's own encoding (sRGB).
- * **Will have a twin in a shader** (step 11).
+ * **Its twin is `SHOWN` in `app/render/sensor/sensorPasses.ts`.**
  */
 export function shown(value: number, { black, white, curve }: Stretch): number {
   const x = Math.min(1, Math.max(0, (value - black) / Math.max(white - black, 1e-6)));
   return curve === 'log' ? Math.log(LOG * x + 1) / Math.log(LOG + 1) : x;
+}
+
+/** The stretch of a colour picture: one for its three bands, so that it changes no colour, each balanced first. */
+export function autoStretchOf(histograms: readonly Histogram[], balance: Bands): Stretch {
+  const [first] = histograms;
+  if (histograms.length < 3) return autoStretch(first!);
+  const of = (end: 'least' | 'most') => histograms.map((h, k) => h[end] * balance[k]!);
+  return autoStretch({
+    ...first!,
+    least: Math.min(...of('least')),
+    // Past a full well there is nothing to show.
+    most: Math.min(first!.fullWell, Math.max(...of('most'))),
+  });
 }
 
 /** The histogram of a picture's counts. One under 0, which read noise makes, is in the first step, and over the well in the last. */

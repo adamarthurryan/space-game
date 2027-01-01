@@ -28,7 +28,7 @@ export const electronsPerJoule = (sensor: Sensor, filter: Filter): number =>
  * counted by the red, green and blue filters, each with its own band's radiance. No light is lost at mirrors or filters, as
  * the telescopes' figures don't say how much.
  *
- * **Will have a twin in a shader** (step 11): in proportion to the radiance, so its factor is this of a radiance of 1.
+ * **Its twin is in `COUNT`, in `app/render/sensor/sensorPasses.ts`**: in proportion to the radiance, so its factor is this of a radiance of 1.
  */
 export function electrons(
   radiance: number,
@@ -45,7 +45,7 @@ export function electrons(
 
 /**
  * The spread of the count (one standard deviation): photon noise, read noise and dark current together, electrons. The dark current's
- * mean is taken off the count, as it is in every published picture; its noise stays. **Will have a twin in a shader** (step 11).
+ * mean is taken off the count, as it is in every published picture; its noise stays. **Its twin is in `COUNT` too.**
  */
 export const noiseOf = (electrons: number, sensor: Sensor, { seconds }: Exposure): number =>
   Math.sqrt(Math.max(0, electrons) + sensor.dark * seconds + sensor.readNoise ** 2);

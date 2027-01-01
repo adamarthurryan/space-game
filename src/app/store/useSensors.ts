@@ -13,9 +13,11 @@ import {
   type SensorId,
   type Telescope,
 } from '../../foundation/content/telescopes';
+import { norm, sub } from '../../foundation/math/vec3';
 import {
   defaultField,
   fieldLimits,
+  hides,
   zoomBy,
   type Balance,
   type Exposure,
@@ -146,6 +148,24 @@ export function sightOf(world: World, shipId: ShipId, target: BodyId): Sight | n
     angularDiameter: 2 * Math.asin(Math.min(1, radius / distance)),
     moons: reach > 0 ? Math.atan2(reach, distance) : null,
   };
+}
+
+/**
+ * The body that stands before another as a ship sees it now, over its middle: the nearest, or null. Asteroids and comets are left out, as
+ * too small to hide a world for long.
+ */
+export function inTheWay(world: World, shipId: ShipId, target: BodyId): BodyId | null {
+  const t = world.clock.t;
+  const ship = shipPointAt(world, shipId, t);
+  if (!ship) return null;
+  const from = (id: BodyId) => sub(bodyStateIn(world.system, id, ship.parentId, t).r, ship.state.r);
+  const at = from(target);
+  const before = Object.values(world.system.bodies)
+    .filter((b) => b.id !== target && b.class !== 'asteroid' && b.class !== 'comet')
+    .map(({ id, radius }) => ({ id, radius, place: from(id) }))
+    .filter(({ place, radius }) => hides(place, radius, at))
+    .sort((a, b) => norm(a.place) - norm(b.place));
+  return before[0]?.id ?? null;
 }
 
 /** The selected ship, while it exists and isn't destroyed. */

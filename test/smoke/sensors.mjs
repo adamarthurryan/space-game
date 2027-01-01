@@ -1,4 +1,5 @@
-// Smoke check of the Sensors view (sprint 16e; S16e-9 to S16e-23 in planning/sprint-16e.md). So far its shell (step 10):
+// Smoke check of the Sensors view (sprint 16e; S16e-9 to S16e-23 in planning/sprint-16e.md). Its shell (step 10), and the
+// CCD's picture (step 11):
 //
 // 1. S and M, the tabs and Esc; the map hidden, drawing nothing, with the clock running on;
 // 2. a clicked body the target of the view's own ship, and a clicked ship the one looked from;
@@ -6,6 +7,9 @@
 // 4. the map as it was left: camera, focus, selection, active ship, preview;
 // 5. the ways in from a body's menu, the inspector and the active ship's tab;
 // 6. everything in reach at the smallest window that the smoke tests use, 1000 × 600, and the map's own size right after it.
+//
+// 7. the picture: a crescent at a short and a long exposure, the histogram, a point's width and brightness, a disc that becomes a point, a
+//    planet in the way, the wheel, drags and a double click, and nothing left on the GPU after.
 //
 //   node test/smoke/run.mjs sensors
 //   SENSORS_SHOTS=<dir> node test/smoke/run.mjs sensors   pictures at twice the pixels, too
@@ -109,8 +113,9 @@ async function run(page, check) {
   await page.keyboard.press('s');
   check((await mainView(page)) === 'sensors', '1. S shows the sensors view');
   check(
-    (await page.getByTestId('sensor-placeholder').textContent()).includes('placeholder'),
-    '1. the picture says plainly that it is a placeholder',
+    !!(await until(async () => (await sensors(page)).picture?.pictures > 0)) &&
+      (await page.getByTestId('sensor-placeholder').count()) === 0,
+    '1. the CCD shows a picture',
   );
   check(
     (await page
@@ -194,6 +199,10 @@ async function run(page, check) {
   const same = async () => JSON.stringify((await sensors(page)).settings) === JSON.stringify(set);
   await pick(page, 'Sensor', 'Eye');
   check((await sensors(page)).settings.filter === 'clear', '3. the eye has settings of its own');
+  check(
+    (await page.getByTestId('sensor-placeholder').textContent()).includes('Not built yet'),
+    '3. and says that its picture is not built yet',
+  );
   await pick(page, 'Sensor', 'CCD');
   check(await same(), '3. by sensor: the CCD comes back as it was');
   await pick(page, 'Telescope', /^30 m class/);
@@ -255,7 +264,246 @@ async function run(page, check) {
   );
   check(!!fits, '6. the map fits the window that changed while it was hidden');
 
+  await thePicture(page, check);
   if (shots) await pictures(page);
+}
+
+/** Puts a new ship some km from a body, `phase` degrees round from under its star, and looks from it at a target. */
+const lookFrom = (page, parent, km, phase, target, telescope, settings = {}) =>
+  page.evaluate(
+    async ([parent, km, phase, target, telescope, settings]) => {
+      const g = window.__spaceGame;
+      const { bodyStateIn } = await import('/src/model/system/body.ts');
+      const { world, spawnShip } = g.world.getState();
+      const { system, clock } = world;
+      const sun = bodyStateIn(system, system.rootId, parent, clock.t).r;
+      const way = Math.atan2(sun.y, sun.x) + (phase * Math.PI) / 180;
+      const r = { x: km * Math.cos(way), y: km * Math.sin(way), z: 0 };
+      const made = spawnShip({
+        designId: 'starship',
+        orbit: { parentId: parent, t: clock.t, r, v: { x: 0, y: 0, z: 0.1 } },
+      });
+      if (!made.ok) throw new Error(made.error);
+      const s = g.sensorsStore.getState();
+      s.selectShip(made.value);
+      s.setTarget(target);
+      s.setTelescope(telescope);
+      s.change({ exposure: 'auto', stretch: 'auto', filter: 'colour', ...settings });
+      s.frameTarget();
+      return made.value;
+    },
+    [parent, km, phase, target, telescope, settings],
+  );
+/** The next picture but one: all of it drawn after whatever was just set. */
+async function drawn(page) {
+  const { pictures } = (await sensors(page)).picture;
+  await until(async () => (await sensors(page)).picture.pictures > pictures + 1, 15_000);
+  return sensors(page);
+}
+
+async function thePicture(page, check) {
+  await page.evaluate(() => window.__spaceGame.freeze(true));
+  await page.evaluate(() => window.__spaceGame.view.getState().setMainView('sensors'));
+  await until(async () => (await sensors(page)).picture);
+  await page.evaluate(() => window.__spaceGame.holdGrain(7));
+
+  // A crescent Moon, full in the Earth's sky but for a little.
+  await lookFrom(page, 'moon', 30_000, 150, 'moon', 'refractor-100mm');
+  await drawn(page);
+  // Its map has come, and the picture with it is as bright as it will be.
+  await until(() => page.evaluate(() => window.__spaceGame.sensors().picture.memory.textures >= 7));
+  await sleep(1000);
+  let s = await drawn(page);
+  const { disc, x, y } = s.picture.seen.find((b) => b.id === 'moon');
+  const at = (picture, places) =>
+    page.evaluate(
+      (p) => window.__spaceGame.sensors(p).pixels.map(({ electrons }) => Math.max(...electrons)),
+      places.map(([dx, dy]) => [picture.x + dx * disc, picture.y + dy * disc]),
+    );
+  const places = [
+    [-0.985, 0],
+    [0.985, 0],
+    [0.3, 0.2],
+    [0, 1.2],
+  ];
+  const short = await at({ x, y }, places);
+  const lit = Math.max(short[0], short[1]);
+  const reading = s.picture.reading;
+  check(
+    lit > 5000 && Math.abs(short[2]) < 20 && Math.abs(short[3]) < 20,
+    `7. a crescent, exposed for its lit edge (${(reading.exposure.seconds * 1e6).toFixed(0)} µs): ${short.map((n) => n.toFixed(0)).join(', ')} electrons at its edges, in its night and beside it`,
+  );
+  check(
+    reading.histograms.length === 3 &&
+      reading.histograms.every(
+        (h) =>
+          h.counts.reduce((a, b) => a + b) === 256 * Math.floor(s.picture.width / 4) &&
+          h.most <= h.fullWell &&
+          h.least > -30,
+      ) &&
+      Math.abs(Math.max(...reading.histograms.map((h) => h.most)) / 52_000 - 1) < 0.03,
+    `7. three histograms, whose fullest pixel is at four fifths of the well (${reading.histograms.map((h) => h.most.toFixed(0)).join(', ')})`,
+  );
+  const panelText = await panel(page).textContent();
+  check(
+    /\d (ns|µs|ms|s), for the brightest part/.test(panelText),
+    '7. the panel says what Auto came to',
+  );
+  await picture(page, 'sensors-3-crescent');
+  await page.evaluate(() =>
+    window.__spaceGame.sensorsStore.getState().change({ exposure: { seconds: 0.5 } }),
+  );
+  s = await drawn(page);
+  const long = await at({ x, y }, places);
+  check(
+    Math.max(long[0], long[1]) > 64_900 && long[2] > 100 && Math.abs(long[3]) < 20,
+    `7. at half a second its edge is full and the Earth's light shows its night (${long.map((n) => n.toFixed(0)).join(', ')})`,
+  );
+  await picture(page, 'sensors-4-earthshine');
+  const same = await at({ x, y }, places);
+  check(same.join() === long.join(), '7. held, the grain is the same in every picture');
+
+  // Ceres, a point even at the nearest zoom: how wide.
+  await lookFrom(page, 'earth', 400_000, 90, 'ceres', 'refractor-100mm');
+  await page.evaluate(() => {
+    const g = window.__spaceGame;
+    const { view } = g.sensors();
+    g.sensorsStore.getState().setView({ ...view, field: view.field / 100 });
+  });
+  s = await drawn(page);
+  const ceres = s.picture.seen.find((b) => b.id === 'ceres');
+  const point = await page.evaluate(
+    async ([x, y]) => {
+      const g = window.__spaceGame;
+      const m = await import('/src/model/sensing/index.ts');
+      const { FILTERS, TELESCOPES } = await import('/src/foundation/content/telescopes.ts');
+      const { view } = g.sensors();
+      const pixel = m.pixelAngleOf(view);
+      const finest = m.sharpness(TELESCOPES[1].aperture, FILTERS.green.centre) / pixel;
+      const row = g
+        .sensors(Array.from({ length: 41 }, (_, k) => [x - 20 + k, y]))
+        .pixels.map((p) => p.light[1]);
+      const top = Math.max(...row);
+      const over = row.filter((v) => v > top / 2).length;
+      // Between pixels, by the slope at each side.
+      const from = row.findIndex((v) => v > top / 2);
+      const edge = (a, b) => (row[b] - top / 2) / (row[b] - row[a]);
+      const wide = over - 1 + edge(from - 1, from) + edge(from + over, from + over - 1);
+      return { wide, asked: 0.8435 * finest, finest };
+    },
+    [ceres.x, ceres.y],
+  );
+  check(
+    ceres.as === 'point' && Math.abs(point.wide / point.asked - 1) < 0.06,
+    `7. a point is ${point.wide.toFixed(2)} px wide at half its light, where the optics make it ${point.asked.toFixed(2)} (finest detail ${point.finest.toFixed(1)} px)`,
+  );
+  // Jupiter's largest moon, a point in a wide view and a disc in a narrow one: its light.
+  await page.evaluate(() => window.__spaceGame.sensorsStore.getState().setTarget('ganymede'));
+  const light = async (field) => {
+    await page.evaluate((field) => {
+      const g = window.__spaceGame;
+      g.sensorsStore.getState().setView({ field, offset: [0, 0] });
+    }, field);
+    await drawn(page);
+    await sleep(700);
+    const now = await drawn(page);
+    const body = now.picture.seen.find((b) => b.id === 'ganymede');
+    const sum = await page.evaluate(
+      ([x, y]) => window.__spaceGame.sensorLight(x, y, 30),
+      [body.x, body.y],
+    );
+    const sky = (now.view.field / 1024) ** 2;
+    return { as: body.as, disc: body.disc, flux: sum.map((v) => v * sky) };
+  };
+  // Callisto is well apart from it in both.
+  const far = await light(0.003);
+  const near = await light(0);
+  const wanted = await page.evaluate(async () => {
+    const g = window.__spaceGame;
+    const m = await import('/src/model/sensing/index.ts');
+    const { bodyStateIn } = await import('/src/model/system/body.ts');
+    const { bodyStyle, meanReflectance } = await import('/src/app/render/bodyStyle.ts');
+    const { world } = g.world.getState();
+    const { t } = world.clock;
+    const { shipPointAt } = await import('/src/model/sim/world.ts');
+    const ship = shipPointAt(world, g.sensors().ship, t).state.r;
+    const moon = bodyStateIn(world.system, 'ganymede', 'earth', t).r;
+    const sun = bodyStateIn(world.system, 'sun', 'earth', t).r;
+    const less = (a, b) => [a.x - b.x, a.y - b.y, a.z - b.z];
+    const [toShip, toSun] = [less(ship, moon), less(sun, moon)];
+    const [a, b] = [Math.hypot(...toShip), Math.hypot(...toSun)];
+    const phase = Math.acos(toShip.reduce((s, v, k) => s + v * toSun[k], 0) / (a * b));
+    const body = world.system.bodies.ganymede;
+    const reflectance = meanReflectance(body, bodyStyle(body).surface.tint, true, null);
+    const star = world.system.bodies.sun.star;
+    return m.pointFlux({ radius: body.radius, reflectance }, m.sunlight(star, b), phase, a);
+  });
+  check(
+    far.as === 'point' && far.flux.every((v, k) => Math.abs(v / wanted[k] - 1) < 0.03),
+    `7. a point has all its light: ${far.flux.map((v) => v.toExponential(2)).join(', ')} W/m² of ${wanted.map((v) => v.toExponential(2)).join(', ')}`,
+  );
+  const jump = far.flux.reduce((a, b) => a + b) / near.flux.reduce((a, b) => a + b);
+  check(
+    near.as === 'disc' && jump > 0.75 && jump < 1.33,
+    `7. and about what its disc has, zoomed in: ${jump.toFixed(2)} of it`,
+  );
+
+  // The Earth before Jupiter and its moons, as seen from low over its night side.
+  await lookFrom(page, 'earth', 7000, 0, 'moon', 'refractor-100mm');
+  const behind = await page.evaluate(async () => {
+    const g = window.__spaceGame;
+    const { bodyStateIn } = await import('/src/model/system/body.ts');
+    const { system, clock } = g.world.getState().world;
+    const to = bodyStateIn(system, 'jupiter', 'earth', clock.t).r;
+    const sun = bodyStateIn(system, 'sun', 'earth', clock.t).r;
+    return ((Math.atan2(to.y, to.x) + Math.PI - Math.atan2(sun.y, sun.x)) * 180) / Math.PI;
+  });
+  await lookFrom(page, 'earth', 7000, behind, 'jupiter', 'refractor-100mm');
+  s = await drawn(page);
+  const hidden = s.picture.seen.filter((b) => ['jupiter', 'io', 'europa'].includes(b.id));
+  check(
+    hidden.length === 3 &&
+      hidden.every((b) => b.as === 'hidden') &&
+      (await page.getByTestId('sensor-caption').textContent()).includes('Earth is in the way'),
+    `7. with the Earth in the way Jupiter and its moons are hidden, and the caption says so (${hidden.map((b) => `${b.id} ${b.as}`).join(', ')})`,
+  );
+
+  // By hand: the wheel, a drag and a double click.
+  await lookFrom(page, 'earth', 200_000, 60, 'earth', 'close-range-camera');
+  s = await drawn(page);
+  const box = await page.getByTestId('sensor-picture').boundingBox();
+  const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(cx, cy);
+  await page.mouse.wheel(0, -200);
+  await sleep(300);
+  const nearer = (await drawn(page)).view.field;
+  check(
+    nearer < s.view.field * 0.9,
+    `7. the wheel zooms (${s.view.field.toFixed(4)} → ${nearer.toFixed(4)} rad)`,
+  );
+  await page.mouse.down();
+  await page.mouse.move(cx + 60, cy + 30, { steps: 4 });
+  await page.mouse.up();
+  const panned = await drawn(page);
+  const earth = panned.picture.seen.find((b) => b.id === 'earth');
+  const px = 1024 / box.height;
+  check(
+    Math.abs(earth.x - panned.picture.width / 2 - 60 * px) < 3 &&
+      Math.abs(earth.y - 512 + 30 * px) < 3,
+    '7. a drag takes the picture along under the pointer',
+  );
+  await page.mouse.dblclick(cx, cy);
+  check(
+    (await drawn(page)).view.offset.every((v) => v === 0),
+    '7. a double click centres it',
+  );
+  await picture(page, 'sensors-5-earth');
+  await page.keyboard.press('m');
+  await until(async () => (await sensors(page)).picture === null);
+  check(
+    (await page.locator('canvas').count()) === 1 && (await sensors(page)).picture === null,
+    '7. and with the map back, its renderer is gone',
+  );
 }
 
 /** For a look by eye: the view with each sensor, at 1440 × 900 and 1000 × 600, at twice the pixels. */

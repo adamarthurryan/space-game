@@ -2,6 +2,7 @@
 export * from './ccd';
 export * from './eye';
 export * from './framing';
+export * from './grain';
 export * from './light';
 export * from './optics';
 export * from './stretch';

@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createSandboxWorld, SANDBOX_PARAMS } from '../../generation/scenarios/scenario';
+import { bodyStateIn } from '../../model/system/body';
+import { norm, scale } from '../../foundation/math/vec3';
 import {
+  inTheWay,
   limitsOf,
   openSensors,
   sensorShipOf,
@@ -203,5 +206,30 @@ describe('the sensors view (S16e-9 to S16e-11 in planning/sprint-16e.md)', () =>
     openSensors();
     V().startPreview(1000, true);
     expect(V().mainView).toBe('map');
+  });
+});
+
+describe('what stands in the way (sprint 16e)', () => {
+  /** A ship 7,000 km from the Earth's middle, on the Moon's side of it (1) or the other (−1). */
+  const beside = (side: number) => {
+    const { world, spawnShip } = W();
+    const moon = bodyStateIn(world.system, 'moon', 'earth', world.clock.t).r;
+    const made = spawnShip({
+      designId: 'starship',
+      orbit: {
+        parentId: 'earth',
+        t: world.clock.t,
+        r: scale(moon, (side * 7000) / norm(moon)),
+        v: { x: 0, y: 0, z: 0.1 },
+      },
+    });
+    if (!made.ok) throw new Error(made.error);
+    return made.value;
+  };
+
+  it('is the Earth, for the Moon from behind it, and nothing from before it', () => {
+    expect(inTheWay(W().world, beside(-1), 'moon')).toBe('earth');
+    expect(inTheWay(W().world, beside(1), 'moon')).toBeNull();
+    expect(inTheWay(W().world, beside(-1), 'earth')).toBeNull();
   });
 });

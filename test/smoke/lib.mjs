@@ -24,8 +24,9 @@ export const url = `http://localhost:${port}/`;
 
 /**
  * Console messages that come from the test harness, not the app. SwiftShader's GL driver warns
- * of a "GPU stall due to ReadPixels" when Playwright screenshots a WebGL canvas; the app never
- * reads pixels back. Anything else, including other driver messages, still fails the check.
+ * of a "GPU stall due to ReadPixels" when Playwright screenshots a WebGL canvas, and when the sensors view
+ * reads its small copies back (sprint 16e), which is meant. Anything else, including other driver messages, still fails
+ * the check.
  */
 const HARNESS_NOISE = [
   /GL Driver Message \(OpenGL, Performance, GL_CLOSE_PATH_NV, High\): GPU stall due to ReadPixels/,

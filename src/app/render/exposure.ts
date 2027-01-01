@@ -7,6 +7,12 @@
 /** What the lights of the scene call full starlight (`BodyLayer`), whatever it is in truth: a white ground square to it gives back this over π. */
 export const STARLIGHT = 3;
 
+/**
+ * W/m²/sr in each band of the brightest of the Earth's city lights, for pictures in real units (sprint 16e): 100 nW/cm²/sr in all, as the cores of large cities
+ * are from orbit (general knowledge, of the order that the VIIRS satellites' maps give).
+ */
+export const CITY_LIGHTS = 3e-4;
+
 /** The two exposures there are: for a world's day side, beside which its aurorae are thousands to millions of times too faint to show, and for the night. */
 export type Exposure = 'day' | 'night';
 

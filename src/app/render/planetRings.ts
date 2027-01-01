@@ -101,6 +101,33 @@ export function lightRings(
   color.multiplyScalar(1 / Math.PI).add(OWN_LIGHT);
 }
 
+/**
+ * The share that a flat sheet of many matt balls gives back of its star's light, over white ground square to it, to an eye on its lit side
+ * (`lit`) or through to one on the other: light scattered once (Chandrasekhar 1960, *Radiative Transfer*, as for Saturn's rings in
+ * arXiv:1310.2966), by balls with Lambert's phase law. `depth` is its optical depth, `toStar` and `toEye` the cosines from its pole
+ * (over 0), `phase` the angle between the two (rad). Light scattered more often is left out, so dense, pale rings are somewhat too dim.
+ */
+export function ringShare(
+  depth: number,
+  toStar: number,
+  toEye: number,
+  lit: boolean,
+  phase: number,
+): number {
+  const s = Math.max(toStar, 1e-4);
+  const e = Math.max(toEye, 1e-4);
+  const ball = (8 / (3 * Math.PI)) * (Math.sin(phase) + (Math.PI - phase) * Math.cos(phase));
+  const way = lit
+    ? (s / (s + e)) * (1 - Math.exp(-depth * (1 / s + 1 / e)))
+    : Math.abs(s - e) < 1e-4
+      ? (depth / e) * Math.exp(-depth / e)
+      : (s / (s - e)) * (Math.exp(-depth / s) - Math.exp(-depth / e));
+  return (ball / 4) * way;
+}
+/** How much of what is behind them a strip hides on the mean (`ringStripPixels`), which `ringShare` is then shared out by. */
+export const stripAlpha = ({ kind, opticalDepth }: Rings): number =>
+  kind === 'faint' ? faintAlpha(opticalDepth) : 1 - Math.exp(-2 * opticalDepth);
+
 /** Texels across a strip made here. */
 export const STRIP_TEXELS = 512;
 
@@ -114,7 +141,22 @@ const RING_RGB: Readonly<Record<RingComposition, readonly [number, number, numbe
 /** A faint ring's alpha at an optical depth of 10⁻⁶ and under, and at 10⁻² and over. */
 export const FAINT_ALPHA = { least: 0.025, most: 0.09 } as const;
 
+/** …and the share of light that it sends back, linear, as a strip is on the mean. */
+export function ringTint({ composition, kind }: Rings): readonly [number, number, number] {
+  const [r, g, b] = RING_RGB[composition];
+  const {
+    r: red,
+    g: green,
+    b: blue,
+  } = new Color().setRGB(r / 255, g / 255, b / 255, SRGBColorSpace);
+  // A bright one's shade runs from 0.78 to 1, before sRGB's curve.
+  const shade = kind === 'bright' ? 0.89 ** 2.2 : 1;
+  return [red * shade, green * shade, blue * shade];
+}
+
 const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
+const faintAlpha = (depth: number): number =>
+  FAINT_ALPHA.least + (FAINT_ALPHA.most - FAINT_ALPHA.least) * clamp01((Math.log10(depth) + 6) / 4);
 const smooth = (x: number) => clamp01(x) ** 2 * (3 - 2 * clamp01(x));
 
 /** Smooth noise, 0 to 1, of `cells` random values across the strip. */
@@ -145,8 +187,7 @@ export function ringStripPixels(id: string, rings: Rings): Uint8Array<ArrayBuffe
     half: range(rng, 0.004, 0.018),
     left: range(rng, 0, 0.15),
   }));
-  const depthShare = clamp01((Math.log10(rings.opticalDepth) + 6) / 4);
-  const faint = FAINT_ALPHA.least + (FAINT_ALPHA.most - FAINT_ALPHA.least) * depthShare;
+  const faint = faintAlpha(rings.opticalDepth);
   for (let i = 0; i < STRIP_TEXELS; i++) {
     const x = (i + 0.5) / STRIP_TEXELS;
     let alpha: number;

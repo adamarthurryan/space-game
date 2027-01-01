@@ -19,6 +19,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { createRng, fork, next } from '../../foundation/math/rng';
+import { EFFICACY } from '../../model/sensing';
 import type { Aurora, AuroraColour, AuroraOval } from '../../model/surface/aurora';
 import { AURORA_EXPOSURE, FILM, unitOf, type Exposure } from './exposure';
 import { CAUGHT, SKY_LIGHT, twilightUniforms, type Twilight } from './twilight';
@@ -61,7 +62,16 @@ const meanSum = (size: number, windy: number): number => {
 /** What part of its light the ground, clouds and all, sends back behind an aurora: about the Earth's. Only in twilight does it matter. */
 const BEHIND = 0.3;
 
-const luminanceOf = ([r, g, b]: AuroraColour): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const SEEN = [0.2126, 0.7152, 0.0722] as const;
+const luminanceOf = ([r, g, b]: AuroraColour): number => SEEN[0] * r + SEEN[1] * g + SEEN[2] * b;
+
+/**
+ * What the map draws of an aurora's true luminance, where the planet's spin drives it and where the star's wind does, as measured in
+ * `test/smoke/shaders.mjs`. A picture in real units is mended by it; the map keeps its look (S16e-2).
+ */
+const DRAWN_SHARE = { spin: 0.335, wind: 0.39 } as const;
+/** W/m²/sr in each band to one cd/m² of a colour's red, green and blue. */
+const WATTS = SEEN.map((seen, k) => seen / EFFICACY[k]!) as [number, number, number];
 
 /** The light a body's aurorae are seen against. */
 export interface AuroraLight {
@@ -69,6 +79,8 @@ export interface AuroraLight {
   lux: number;
   /** Its air past the edge of day. */
   twilight: Twilight | null;
+  /** For a picture in real units (sprint 16e): its light itself, as `setUnit` says, and no film's picture of it. */
+  real?: boolean;
 }
 
 /** Seconds of game time in which the folds change to others: some minutes, as real arcs do. */
@@ -202,7 +214,11 @@ uniform sampler2D uNoise;
 varying vec3 vAt;
 ${CAUGHT}
 ${SKY_LIGHT}
+#ifdef REAL_UNITS
+uniform vec3 uWatts;
+#else
 ${FILM}
+#endif
 
 // What a piece of the way gathers from a curtain whose light falls off as (1 + x²)^-1.5: its ends lie x0 and x1 from the curtain's line.
 float gathered( const in float x0, const in float x1 ) {
@@ -250,6 +266,7 @@ void main() {
   float side = gl_FrontFacing ? -1.0 : 1.0;
   float foot = uPixel * length( vAt - uEye );
 
+#ifndef REAL_UNITS
   // What is behind it, cd/m²: the ground the way ends on, or just past the limb the lit air there and the glare of the ground beside it, which are as good as that.
   vec3 under = b2 < 1.0 ? c - sqrt( 1.0 - b2 ) * d : c / sqrt( b2 );
   float up = dot( under, uStar );
@@ -259,6 +276,7 @@ void main() {
   vec3 ground = film( behind );
   // Burnt out already: nothing can be added.
   if ( min( ground.r, min( ground.g, ground.b ) ) >= 0.9999 ) return;
+#endif
 
   // Most of the band is only there for slanting looks: done with at once where the way misses the ring.
   vec3 first = ( c + side * sqrt( uShell.y * uShell.y - b2 ) * d ) / uShell.y;
@@ -353,7 +371,11 @@ void main() {
     lit0 = lit;
   }
   // What it adds to a picture of what is behind it.
+#ifdef REAL_UNITS
+  gl_FragColor = vec4( sum * uBright * uWatts, 0.0 );
+#else
   gl_FragColor = vec4( max( film( behind + sum * uBright / uUnit ) - ground, 0.0 ), 1.0 );
+#endif
 }
 `;
 
@@ -422,12 +444,13 @@ export class AuroraRings {
     aurora: Aurora,
     oval: AuroraOval,
     k: number,
-    { lux, twilight }: AuroraLight,
+    { lux, twilight, real }: AuroraLight,
     exposure: Exposure,
   ): Ring {
     const { colours, windy, base, top, seed, luminance } = aurora;
     const wide = oval.size * halfWidth(windy);
     const fold = Math.min(1, WIDEST_FOLDS / wide);
+    const drawn = real ? DRAWN_SHARE.spin + windy * (DRAWN_SHARE.wind - DRAWN_SHARE.spin) : 1;
     const uniforms = {
       uEye: { value: new Vector3() },
       uStar: { value: new Vector3(1, 0, 0) },
@@ -445,7 +468,10 @@ export class AuroraRings {
       uFold: { value: fold },
       uPlace: { value: new Vector2(((seed + 37 * k) % 997) / 997, ((seed + 71 * k) % 991) / 991) },
       uPhase: { value: 0 },
-      uBright: { value: luminance / (meanSum(oval.size, windy) * luminanceOf(colours.body)) },
+      uBright: {
+        value: luminance / (drawn * meanSum(oval.size, windy) * luminanceOf(colours.body)),
+      },
+      ...(real && { uWatts: { value: new Vector3(...WATTS) } }),
       uUnit: { value: unitOf(exposure, lux) },
       uLux: { value: lux },
       ...twilightUniforms(twilight ?? NO_AIR),
@@ -459,6 +485,7 @@ export class AuroraRings {
       vertexShader,
       fragmentShader,
       uniforms,
+      ...(real && { defines: { REAL_UNITS: 1 }, premultipliedAlpha: true }),
       transparent: true,
       blending: AdditiveBlending,
       depthWrite: false,
@@ -479,8 +506,8 @@ export class AuroraRings {
       uniforms.uEye.value
         .setFromMatrixPosition(camera.matrixWorld)
         .applyMatrix4(inverse.copy(mesh.matrixWorld).invert());
-      renderer.getDrawingBufferSize(buffer);
-      uniforms.uPixel.value = 2 / (camera.projectionMatrix.elements[5]! * buffer.y);
+      const height = renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(buffer).y;
+      uniforms.uPixel.value = 2 / (camera.projectionMatrix.elements[5]! * height);
     };
     this.group.add(mesh);
     return {
@@ -503,6 +530,14 @@ export class AuroraRings {
       const long = Math.max(Math.hypot(here.x, here.z), 1e-6);
       uniforms.uMidnight.value.set(-here.x / long, -here.z / long);
       uniforms.uPhase.value = phase;
+    }
+  }
+
+  /** With `real`: how many of the picture's units a W/m²/sr is. */
+  setUnit(unit: number): void {
+    for (const { mesh } of this.rings) {
+      const watts = mesh.material.uniforms['uWatts']!.value as Vector3;
+      watts.set(...WATTS).multiplyScalar(unit);
     }
   }
 

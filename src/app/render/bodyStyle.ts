@@ -1,3 +1,4 @@
+import { Color } from 'three';
 import { G } from '../../foundation/math/units';
 import type { SurfaceInput } from '../../model/surface/input';
 import type { Sky } from '../../model/surface/clouds';
@@ -291,8 +292,11 @@ const EARTH_SEA = EARTH_MAP_SEA.map((drawn, k) => {
  * with a glint where it has open water, and a generated world's ground seen through its air. `own` says that it wears its
  * own map, not a generic one, and `makeup` is then what that is painted by. A molten world's
  * skin isn't dust; a giant or an envelope has no ground.
+ *
+ * `real` is for a picture in real units (sprint 16e): all of the air, and a glint seen through it as it is. Its maps are then drawn as
+ * dark as the ground is (`groundShare`).
  */
-export function bodyLight(body: Body, own: boolean, makeup?: Makeup): BodyLight {
+export function bodyLight(body: Body, own: boolean, makeup?: Makeup, real = false): BodyLight {
   if (body.class === 'star') return { dust: null, water: null };
   const { world } = body;
   const gravity = (body.mu / body.radius ** 2) * 1000;
@@ -309,27 +313,86 @@ export function bodyLight(body: Body, own: boolean, makeup?: Makeup): BodyLight 
   const pressure = world ? world.atmosphere.pressure : body.atmosphereHeight > 0 ? undefined : 0;
   const loose =
     pressure === undefined || world?.surface === 'molten' ? 0 : looseGround(pressure, gravity);
-  const { plain, generic } = bodyStyle(body).surface;
-  const look = own ? null : generic;
-  const ground = plain
-    ? PLAIN_GROUND
-    : (REAL_GROUND[body.id] ?? (look && !/ice|icy/.test(look) ? GENERIC_GROUND : null));
-  const air = own ? drawnAir(body, makeup) : null;
+  const air = own ? drawnAir(body, makeup, real) : null;
   const seas = own && (world?.ocean === 'surface' || world?.ocean === 'small-seas');
   return {
-    dust: loose > 0 ? { loose, albedo: ground ? ground.bond / ground.map : 1 } : null,
-    water: seas ? { from: 'alpha', air: air ? glintAir(air.sea) : [0, 0, 0], inMap: false } : null,
+    dust: loose > 0 ? { loose, albedo: real ? 1 : groundShare(body, own) } : null,
+    water: seas
+      ? {
+          from: 'alpha',
+          air: air ? (real ? air.sea : glintAir(air.sea)) : [0, 0, 0],
+          inMap: false,
+        }
+      : null,
     ...(air && { air }),
+    ...(real && { real }),
   };
 }
 
+/** How bright a body's ground truly is, over its map in public/textures: 1 where that is said of no such ground, as of a generated world's own map. */
+export function groundShare(body: Body, own: boolean): number {
+  const { plain, generic } = bodyStyle(body).surface;
+  const ground = plain
+    ? PLAIN_GROUND
+    : (REAL_GROUND[body.id] ?? (!own && !/ice|icy/.test(generic) ? GENERIC_GROUND : null));
+  return ground ? ground.bond / ground.map : 1;
+}
+
+/**
+ * The mean light of the other real bodies' maps, linear red, green and blue, measured; the Earth's with its clouds as they cover it. What is
+ * drawn of them so far off that they are points.
+ */
+const REAL_MEANS: Readonly<Record<string, Rgb>> = {
+  venus: [0.792, 0.521, 0.222],
+  earth: [0.1, 0.115, 0.191],
+  mars: [0.474, 0.109, 0.052],
+  jupiter: [0.451, 0.405, 0.354],
+  saturn: [0.741, 0.603, 0.393],
+  uranus: [0.344, 0.62, 0.664],
+  neptune: [0.041, 0.112, 0.472],
+  titan: [0.962, 0.122, 0.002],
+};
+/**
+ * The mean share of light that a body sends back, by band: of its map, its clouds and its air together, near enough. For a body too far off to show a
+ * disc, and for the light that one sheds on another (sprint 16e). `tint` is the colour of its flat sphere.
+ */
+export function meanReflectance(
+  body: Body,
+  tint: string,
+  own: boolean,
+  sky: Sky | null,
+  makeup?: Makeup,
+): Rgb {
+  const real = !body.world && REAL_MEANS[body.id];
+  if (real) return real;
+  const share = groundShare(body, own);
+  const { r, g, b } = new Color(tint);
+  const ground: Rgb = [share * r, share * g, share * b];
+  if (sky?.opaque) return ground;
+  const air = own ? drawnAir(body, makeup, true) : null;
+  const closed = sky?.closed ?? 0;
+  return ground.map((c, k) => {
+    // Half way out on the disc, as the mean of it is.
+    const deep = air ? air.sea[k]! + air.dust : 0;
+    const given = air ? (air.sea[k]! + air.dust * air.grains[k]!) / Math.max(deep, 1e-6) : 1;
+    const seen = c * airThrough(deep, HALF, HALF) + airLight(deep, HALF, HALF, given);
+    return closed * (sky ? (sky.color[k]! + sky.dark[k]!) / 2 : 0) + (1 - closed) * seen;
+  }) as Rgb;
+}
+const HALF = 0.7;
+
 type DustyMakeup = Pick<Makeup, 'air' | 'rust' | 'crust'>;
 
-/** A generated world's air as it is drawn, with the dust in it (`makeup`); null for a world with too little to see, or no ground under it. */
-export function drawnAir({ world, mu, radius }: Body, makeup?: DustyMakeup): DrawnAir | null {
+/** A generated world's air as it is drawn (or with `real` all of it), with the dust in it (`makeup`); null for a world with too little to see, or no ground under it. */
+export function drawnAir(
+  { world, mu, radius }: Body,
+  makeup?: DustyMakeup,
+  real = false,
+): DrawnAir | null {
   const pressure = world?.atmosphere.pressure;
   if (!world || !(pressure! > 1e-3)) return null;
   const depth = clearAir(pressure!, (mu / radius ** 2) * 1000, world.atmosphere.gases);
+  if (real) return { sea: depth, land: depth, ...dustShown(makeup) };
   const airs = depth[2] / EARTH_BLUE;
   const land = AIR_SHOWN * overLand(airs);
   return {
@@ -441,11 +504,16 @@ const LIMB_HEIGHTS = [0.25, 0.75, 1.25, 1.75, 2.25, 2.75];
 /**
  * The shell of a generated world that wears its own map (sprint 16d's step 9a), which draws the limb alone: the light its air
  * scatters there, blue where that is thin and white where it is deep, or its closed clouds' or smog's own colour. The haze over the disc
- * is its ground's (`airLight`) and its clouds'.
+ * is its ground's (`airLight`) and its clouds'. With `real` its strength is the share of light that is scattered there.
  */
-export function limbStyle(body: Body, sky: Sky | null, makeup?: Makeup): AtmosphereStyle | null {
+export function limbStyle(
+  body: Body,
+  sky: Sky | null,
+  makeup?: Makeup,
+  real = false,
+): AtmosphereStyle | null {
   const style = atmosphereStyle(body);
-  const air = drawnAir(body, makeup);
+  const air = drawnAir(body, makeup, real);
   if (!style || !air) return style;
   const covered = sky && (sky.opaque || sky.kind === 'haze');
   // Where it rains, dust stays low: some 2 to 3 km deep on the Earth, of an air of 8 (from memory). On Mars it is mixed through all the air.
@@ -467,7 +535,11 @@ export function limbStyle(body: Body, sky: Sky | null, makeup?: Makeup): Atmosph
   return {
     ...style,
     color: rgbToHex([r, g, b]),
-    rim: style.rim * (covered ? 0.55 : 0.85 - 0.35 * Math.min(1, light[0]!)),
+    rim: real
+      ? covered
+        ? 1
+        : most
+      : style.rim * (covered ? 0.55 : 0.85 - 0.35 * Math.min(1, light[0]!)),
     haze: 0,
     // Smog forms high up, in a layer of its own over the rest, the thicker the more it hides (West et al. 2011, for Titan's).
     ...(sky?.kind === 'haze' ? { layer: 0.4 * sky.closed } : {}),

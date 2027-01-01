@@ -61,7 +61,7 @@ export function sunlight(star: StarInfo, distance: number): Bands {
 
 /**
  * What a lit, matt surface sends back, W/m²/sr per band (Lambert's law). `cosine` is of the star's angle from
- * overhead. **Will have a twin in a shader** (step 11).
+ * overhead. **Three.js's own light is its twin** (`BRDF_Lambert`), given the light in these units.
  */
 export function radiance(reflectance: Bands, light: Bands, cosine: number): Bands {
   const lit = Math.max(0, cosine) / Math.PI;

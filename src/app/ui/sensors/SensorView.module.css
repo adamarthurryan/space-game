@@ -54,3 +54,25 @@
   color: var(--color-text);
   font-size: var(--font-size-title);
 }
+
+/* The telescope's own field, over the picture: drags and the wheel go through it. */
+.field {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border: 1px dashed var(--color-text-dim);
+  transform: translate(-50%, -50%);
+  /* Seen on a bright disc as well as on a black sky. */
+  filter: drop-shadow(0 0 1px var(--color-halo)) drop-shadow(0 0 1px var(--color-halo));
+  pointer-events: none;
+}
+
+.field span {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--color-text);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}

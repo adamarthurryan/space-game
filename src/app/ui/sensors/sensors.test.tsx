@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TELESCOPES } from '../../../foundation/content/telescopes';
 import { histogramOf } from '../../../model/sensing';
 import { settingsOf, targetOf, useSensors } from '../../store/useSensors';
 import { useView } from '../../store/useView';
@@ -13,6 +14,9 @@ import { resetStores } from '../panels/testStores';
 
 // jsdom has no WebGL, so the map canvas is replaced with a stub.
 vi.mock('../../render/Scene', () => ({ Scene: () => <div data-testid="scene-stub" /> }));
+vi.mock('../../render/sensor/SensorScene', () => ({
+  SensorScene: () => <div data-testid="picture-stub" />,
+}));
 
 const V = () => useView.getState();
 const S = () => useSensors.getState();
@@ -335,4 +339,29 @@ it('shows how far the maps are in the sensors view too, and the alarms', () => {
     useWorld.getState().bumpVersion();
   });
   expect(within(screen.getByRole('main')).getByText(/Kestrel: impact/)).toBeTruthy();
+});
+
+describe('the picture (sprint 16e)', () => {
+  it("is the CCD's, and says what has none yet", () => {
+    render(<AppShell />);
+    act(() => void key('s'));
+    expect(screen.getByTestId('picture-stub')).toBeTruthy();
+    act(() => S().setSensor('eye'));
+    expect(screen.queryByTestId('picture-stub')).toBeNull();
+    expect(screen.getByTestId('sensor-placeholder').textContent).toContain('Not built yet');
+  });
+
+  it("outlines the telescope's real field where the picture shows more", () => {
+    render(<AppShell />);
+    act(() => void key('s'));
+    act(() => {
+      S().setTarget('moon');
+      S().setTelescope('hubble-class');
+      S().setView({ field: 0.01, offset: [0, 0] });
+    });
+    const share = (100 * TELESCOPES.find((t) => t.id === 'hubble-class')!.field.height) / 0.01;
+    expect(parseFloat(screen.getByTestId('sensor-field').style.height)).toBeCloseTo(share, 3);
+    act(() => S().setView({ field: 1e-6, offset: [0, 0] }));
+    expect(screen.queryByTestId('sensor-field')).toBeNull();
+  });
 });

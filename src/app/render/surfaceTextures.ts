@@ -76,6 +76,7 @@ const texturesOf = (
   map: SurfaceMap,
   anisotropy: number,
   drawGlow: DrawGlow | null,
+  shines: Shines,
 ): SkinTextures => ({
   // Clouds have two bytes a pixel, how thick and how much they hide, and a small glow from below.
   map: map.clouds
@@ -84,11 +85,14 @@ const texturesOf = (
   normalMap: slopesTexture(map, anisotropy),
   emissiveMap: map.clouds
     ? map.clouds.glow && colourTexture(map.clouds.glow, CLOUD_GLOW, anisotropy)
-    : drawGlow && map.heat && glows(input, map.heat)
+    : drawGlow && map.heat && shines(input, map.heat)
       ? drawGlow(map.heat, anisotropy)
       : null,
   wind: map.wind && windTexture(map.wind),
 });
+
+/** Whether a world's heat is bright enough to be drawn. */
+type Shines = typeof glows;
 
 const each = (textures: SkinTextures): Texture[] =>
   Object.values(textures).filter((t: Texture | null) => t !== null);
@@ -158,6 +162,7 @@ export class SurfaceTextures {
   private readonly anisotropy: number;
   private readonly request: RequestSurface;
   private readonly drawGlow: DrawGlow | null;
+  private readonly shines: Shines;
   private frame = 1;
 
   /** Without `drawGlow` (tests, which have no renderer) hot ground doesn't shine. */
@@ -165,7 +170,9 @@ export class SurfaceTextures {
     anisotropy: number,
     drawGlow: DrawGlow | null = null,
     request: RequestSurface = requestSurface,
+    shines: Shines = glows,
   ) {
+    this.shines = shines;
     this.drawGlow = drawGlow;
     this.anisotropy = Math.min(8, Math.max(1, anisotropy));
     this.request = request;
@@ -247,7 +254,7 @@ export class SurfaceTextures {
 
   private wear(skin: Skin, map: SurfaceMap): void {
     const before = skin.worn;
-    const textures = texturesOf(skin.input, map, this.anisotropy, this.drawGlow);
+    const textures = texturesOf(skin.input, map, this.anisotropy, this.drawGlow, this.shines);
     skin.worn = { level: map.level, map, textures };
     skin.put(textures, map);
     if (before) for (const t of each(before.textures)) t.dispose();

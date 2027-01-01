@@ -116,6 +116,14 @@ const TWINS = [
         twilight: EARTHLY,
         air: AIR,
       },
+      // For a picture in real units (sprint 16e): the glint as bright as it is, and as much dust at sea.
+      {
+        dust: null,
+        water: { from: 'alpha', air: AIR.sea, inMap: false },
+        twilight: EARTHLY,
+        air: AIR,
+        real: true,
+      },
     ],
     async setup(lab, light) {
       const m = await import('/src/app/render/bodyLight.ts');
@@ -131,8 +139,17 @@ const TWINS = [
           const ground = rest.slice(0, 3);
           const water = light.water ? share : 0;
           const shine =
-            water > 0 ? m.glint([0, 0, 1], [sx, sy, star], [ex, ey, eye], light.water) : [0, 0, 0];
-          const over = light.air && m.airOver(light.air, water, eye);
+            water > 0
+              ? m.glint(
+                  [0, 0, 1],
+                  [sx, sy, star],
+                  [ex, ey, eye],
+                  light.water,
+                  undefined,
+                  light.real,
+                )
+              : [0, 0, 0];
+          const over = light.air && m.airOver(light.air, water, eye, light.real);
           return ground.map((albedo, k) => {
             const even = Math.max(star, 0);
             const { loose, albedo: times } = light.dust ?? { loose: 0, albedo: 1 };
@@ -265,6 +282,85 @@ const TWINS = [
           const shown = glowShown(0.2126 * r + 0.7152 * g + 0.0722 * b, sun, up, look);
           return [r, g, b].map((c) => c * shown);
         },
+      };
+    },
+  },
+  // The steps of the sensors view's picture (sprint 16e's step 11).
+  {
+    name: 'sensors: the grain of a picture',
+    cases: [0, 1, 7, 511, 1103].flatMap((x) =>
+      [0, 3, 1023].flatMap((y) => [0, 1, 12_345].map((seed) => [x, y, seed])),
+    ),
+    async setup() {
+      const { GRAIN } = await import('/src/app/render/sensor/sensorPasses.ts');
+      const { grain } = await import('/src/model/sensing/index.ts');
+      return {
+        code: GRAIN,
+        main: 'gl_FragColor = vec4( grain( uvec2( a.xy ), uint( a.z ) ), 0.0 );',
+        twin: ([x, y, seed]) => grain(x, y, seed),
+      };
+    },
+  },
+  {
+    name: 'sensors: what a pixel counts',
+    // Light in the picture's units, the exposure and the chance.
+    cases: [0, 0.01, 30, 4096].flatMap((light) =>
+      [1e-3, 1, 3600].flatMap((seconds) => [-2, 0, 1.5].map((chance) => [light, seconds, chance])),
+    ),
+    async setup() {
+      const { COUNT } = await import('/src/app/render/sensor/sensorPasses.ts');
+      const { electrons, noiseOf } = await import('/src/model/sensing/index.ts');
+      const { FILTERS, SENSORS, TELESCOPES } =
+        await import('/src/foundation/content/telescopes.ts');
+      const [telescope, sensor] = [TELESCOPES[4], SENSORS.ccd];
+      const unit = 1000;
+      const each = (s) =>
+        electrons(1 / unit, telescope, sensor, 1e-7, { seconds: s }, FILTERS.green);
+      const f = (x) => x.toExponential(9);
+      return {
+        code: COUNT,
+        main: `gl_FragColor = vec4( counted( vec3( a.x ), vec3( a.y * ${f(each(1))} ), ${f(sensor.readNoise ** 2)} + a.y * ${f(sensor.dark)}, ${f(sensor.fullWell)}, vec3( a.z ) ).r, 0.0, 0.0, 0.0 );`,
+        twin: ([light, seconds, chance]) => {
+          const n = light * each(seconds);
+          const all = n + chance * noiseOf(n, sensor, { seconds });
+          return [Math.min(sensor.fullWell, all) / sensor.fullWell];
+        },
+      };
+    },
+  },
+  {
+    name: 'sensors: the stretch',
+    cases: [-20, 0, 15, 900, 30_000, 65_000].flatMap((n) =>
+      [
+        [0, 65_000],
+        [10, 1000],
+        [0, 1],
+      ].flatMap((points) => [0, 1].map((log) => [n, ...points, log])),
+    ),
+    async setup() {
+      const { SHOWN } = await import('/src/app/render/sensor/sensorPasses.ts');
+      const { shown } = await import('/src/model/sensing/index.ts');
+      return {
+        code: SHOWN,
+        main: 'gl_FragColor = vec4( stretched( a.x, a.y, a.z, a.w > 0.5 ), 0.0, 0.0, 0.0 );',
+        twin: ([n, black, white, log]) => [
+          shown(n, { black, white, curve: log ? 'log' : 'linear' }),
+        ],
+      };
+    },
+  },
+  {
+    name: "sensors: a point's light, pixel by pixel",
+    cases: [0.1, 1, 2, 2.6, 3.5, 4, 8].flatMap((finest) =>
+      [0, 0.5, 1, 2.3, 5, 9, 40].flatMap((x) => [0, 0.4, 3].map((y) => [x, y, finest])),
+    ),
+    async setup() {
+      const { POINT_SHARE } = await import('/src/app/render/sensor/sensorPasses.ts');
+      const { pointShare } = await import('/src/model/sensing/index.ts');
+      return {
+        code: POINT_SHARE,
+        main: 'gl_FragColor = vec4( pointShare( a.xy, a.z ), 0.0, 0.0, 0.0 );',
+        twin: ([x, y, finest]) => [pointShare(x, y, finest)],
       };
     },
   },
@@ -611,6 +707,124 @@ async function glowDrawer(page, check) {
   );
 }
 
+/** The same picture for the sensors view (sprint 16e): W/m²/sr, as Planck's law has it, over the map's brightest. */
+async function realGlowDrawer(page, check) {
+  const { worst, brightest } = await page.evaluate(async () => {
+    const { THREE, renderer } = window.lab;
+    const { createGlowDrawer, REAL_DARK } = await import('/src/app/render/glowMaterial.ts');
+    const { halfOf } = await import('/src/model/surface/heat.ts');
+    const { BAND_RANGES, thermalRadiance } = await import('/src/model/sensing/index.ts');
+    const [width, height] = [4, 2];
+    const temperature = [300, 1500, 2000, 3000, 1800, 1200, 2500, 950];
+    const melt = [255, 0, 51, 0, 102, 255, 0, 0];
+    const molten = [2400, 0, 2200, 0, 2600, 1900, 0, 0];
+    const drawer = createGlowDrawer(renderer, true);
+    const texture = drawer.draw(
+      {
+        width,
+        height,
+        temperature: Uint16Array.from(temperature, halfOf),
+        melt: Uint8Array.from(melt),
+        molten: Uint16Array.from(molten, halfOf),
+        clear: null,
+      },
+      1,
+    );
+    const target = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType });
+    const quad = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        uniforms: { uGlow: { value: texture } },
+        vertexShader: 'void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+        fragmentShader:
+          'uniform sampler2D uGlow; void main() { gl_FragColor = texelFetch( uGlow, ivec2( gl_FragCoord.xy ), 0 ); }',
+      }),
+    );
+    renderer.setRenderTarget(target);
+    renderer.render(new THREE.Scene().add(quad), new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1));
+    const out = new Float32Array(4 * width * height);
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, out);
+    renderer.setRenderTarget(null);
+    const unit = texture.userData.unit;
+    const gives = (kelvin, k) => (kelvin < REAL_DARK ? 0 : thermalRadiance(kelvin, BAND_RANGES[k]));
+    let worst = 0;
+    let brightest = 0;
+    for (let at = 0; at < width * height; at++) {
+      const row = height - 1 - Math.floor(at / width);
+      const part = melt[at] / 255;
+      for (const k of [0, 1, 2]) {
+        const wanted = (1 - part) * gives(temperature[at], k) + part * gives(molten[at], k);
+        const drawn = unit * out[4 * (row * width + (at % width)) + k];
+        brightest = Math.max(brightest, drawn);
+        // A float16 over the brightest holds no more than a 10⁷th of it.
+        worst = Math.max(worst, Math.abs(drawn - wanted) / (wanted + 1e-6 * unit));
+      }
+    }
+    target.dispose();
+    texture.dispose();
+    drawer.dispose();
+    return { worst, brightest };
+  });
+  check(
+    worst < 0.01,
+    `1. the sensors' glow is Planck's to ${(100 * worst).toFixed(2)}%, up to ${brightest.toExponential(2)} W/m²/sr`,
+  );
+}
+
+/**
+ * The sensors view's blur (sprint 16e): one bright pixel, drawn through `SensorPasses`' two passes of it, keeps its light and is as wide as asked, in each
+ * band for itself; and a half-float picture is what all of it is drawn in.
+ */
+async function sensorBlur(page, check) {
+  const { wide, kept, asked } = await page.evaluate(async () => {
+    const { THREE, renderer } = window.lab;
+    const { SensorPasses } = await import('/src/app/render/sensor/sensorPasses.ts');
+    const size = 64;
+    const target = (type) =>
+      new THREE.WebGLRenderTarget(size, size, {
+        type,
+        depthBuffer: false,
+        minFilter: THREE.NearestFilter,
+        magFilter: THREE.NearestFilter,
+      });
+    const [half, whole] = [target(THREE.HalfFloatType), target(THREE.FloatType)];
+    const data = new Float32Array(4 * size * size);
+    data.fill(1000, 4 * (32 * size + 32), 4 * (32 * size + 32) + 4);
+    const from = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.FloatType);
+    from.needsUpdate = true;
+    const passes = new SensorPasses(renderer);
+    const u = passes.uniforms('optics');
+    const asked = [2.75, 2.2, 1];
+    u.uBlur.value.set(...asked);
+    u.uWay.value = [1, 0];
+    passes.draw('optics', from, half);
+    u.uWay.value = [0, 1];
+    passes.draw('optics', half.texture, whole);
+    const out = new Float32Array(4 * size * size);
+    renderer.readRenderTargetPixels(whole, 0, 0, size, size, out);
+    renderer.setRenderTarget(null);
+    const sums = [0, 1, 2].map((k) => {
+      let [all, across] = [0, 0];
+      for (let at = 0; at < size * size; at++) {
+        const light = out[4 * at + k];
+        all += light;
+        across += light * ((at % size) - 32) ** 2;
+      }
+      return { all: all / 1000, wide: Math.sqrt(across / all) };
+    });
+    passes.dispose();
+    half.dispose();
+    whole.dispose();
+    from.dispose();
+    return { wide: sums.map((s) => s.wide), kept: sums.map((s) => s.all), asked };
+  });
+  check(
+    wide.every((w, k) => Math.abs(w / asked[k] - 1) < 0.02) &&
+      kept.every((k) => Math.abs(k - 1) < 0.005),
+    `1. the sensors' blur is ${wide.map((w) => w.toFixed(3)).join(', ')} px wide where ${asked.join(', ')} are asked, and keeps ${kept.map((k) => k.toFixed(4)).join(', ')} of the light`,
+  );
+}
+
 // ---- 2. Worlds ----------------------------------------------------------------------------------
 
 /**
@@ -835,6 +1049,8 @@ await smoke('shaders', async (page, check) => {
   if (part !== 'worlds') {
     await page.goto(url, { waitUntil: 'networkidle' });
     await twins(page, check);
+    await realGlowDrawer(page, check);
+    await sensorBlur(page, check);
     await glowDrawer(page, check);
     await auroraSum(page, check);
   }

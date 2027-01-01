@@ -1,5 +1,6 @@
 /** What a picture takes in: its width on the sky, its offset from the target, and how far it may zoom (S16e-20). */
 
+import { addScaled, dot, norm, type Vec3 } from '../../foundation/math/vec3';
 import { FILTERS, type Sensor, type Telescope } from '../../foundation/content/telescopes';
 import { PUPIL } from './eye';
 import { SENSOR_GRID, sharpness, wavelengthOf } from './optics';
@@ -82,3 +83,11 @@ export const zoomBy = (view: View, steps: number, { min, max }: FieldLimits): Vi
 
 /** How many times larger than to the naked eye things look in a view. */
 export const magnificationOf = (view: View): number => APPARENT_FIELD / view.field;
+
+/** Whether a ball at `ball` (km from the viewer, as `at` is) is in the way of a point. */
+export function hides(ball: Vec3, radius: number, at: Vec3): boolean {
+  const far = norm(at);
+  const along = dot(ball, at) / far;
+  if (along <= 0 || norm(ball) >= far) return false;
+  return norm(addScaled(ball, at, -along / far)) < radius;
+}

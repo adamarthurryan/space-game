@@ -151,7 +151,8 @@ export interface GlintAir {
  * the height in the middle: a small bright heart in a wide faint skirt.
  *
  * Air and salt haze dim it both ways, blue most, so it yellows and fades as it nears the edge of the disc. What is left is taken
- * as an eye or a film takes a light much brighter than all round it (`GLARE`): it nears white cloud, and never burns out.
+ * as an eye or a film takes a light much brighter than all round it (`GLARE`): it nears white cloud, and never burns out. `real` leaves it
+ * as bright as it is.
  */
 export function glint(
   normal: Rgb,
@@ -159,6 +160,7 @@ export function glint(
   toEye: Rgb,
   { air, inMap }: GlintAir,
   wind = WIND,
+  real = false,
 ): Rgb {
   const dot = (a: Rgb, b: Rgb) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const star = dot(normal, toStar);
@@ -178,7 +180,7 @@ export function glint(
   const through = (c: number) =>
     light * Math.exp(-c * (way - (inMap ? 2 : 0)) - SEA_HAZE * (way - 2));
   const [r, g, b] = [through(air[0]), through(air[1]), through(air[2])];
-  const glare = 1 + Math.max(r, g, b) / GLARE;
+  const glare = real ? 1 : 1 + Math.max(r, g, b) / GLARE;
   return [r / glare, g / glare, b / glare];
 }
 /** The brightest a glint is drawn: a little over white ground square to the star, which sends back 1/π. */
@@ -240,13 +242,14 @@ export function airLight(depth: number, toStar: number, toEye: number, given = 1
 /** How far a place is seen along its air and not down through it, 0 to 1, by the cosine at the eye: a tenth half way out on the disc. */
 const slantOf = (toEye: number): number => (1 - Math.min(1, Math.max(0, toEye))) ** 3;
 
-/** The air over a place that is `water` open water (0 to 1), seen at a cosine: how deep, dust and all, and the share it gives back of what it catches. */
+/** The air over a place that is `water` open water (0 to 1), seen at a cosine: how deep, dust and all, and the share it gives back of what it catches. `real` has as much dust at sea as on land. */
 export function airOver(
   { sea, land, dust, grains }: DrawnAir,
   water: number,
   toEye: number,
+  real = false,
 ): { depth: Rgb; given: Rgb } {
-  const grit = dust * (1 + water * (DUST_AT_SEA - 1));
+  const grit = real ? dust : dust * (1 + water * (DUST_AT_SEA - 1));
   const clean = 1 - (1 - water) * (1 - slantOf(toEye));
   const clear = [0, 1, 2].map((k) => land[k]! + clean * (sea[k]! - land[k]!));
   return {
@@ -328,7 +331,11 @@ vec3 glint( const in vec3 toStar, const in vec3 toEye, const in float star, cons
   float light = facets * mirror * unhidden( star ) * unhidden( eye ) / ( 4.0 * eye );
   float way = airmass( star ) + airmass( eye );
   vec3 seen = light * exp( -uAir * ( way - uStraight ) - ${f(SEA_HAZE)} * ( way - 2.0 ) );
+#ifdef REAL_UNITS
+  return seen;
+#else
   return seen / ( 1.0 + max( seen.r, max( seen.g, seen.b ) ) / ${f(GLARE)} );
+#endif
 }
 #endif
 #ifdef UNDER_AIR
@@ -375,7 +382,11 @@ void RE_Direct_Body( const in IncidentLight directLight, const in vec3 geometryP
       float slant = pow( 1.0 - min( e, 1.0 ), 3.0 );
   #ifdef OPEN_WATER
       vec3 clear = mix( uLandAir, uSeaAir, 1.0 - ( 1.0 - openWater ) * ( 1.0 - slant ) ) * uAirOn;
+    #ifdef REAL_UNITS
+      float grit = uDust.a * uAirOn;
+    #else
       float grit = uDust.a * mix( 1.0, ${f(DUST_AT_SEA)}, openWater ) * uAirOn;
+    #endif
   #else
       vec3 clear = mix( uLandAir, uSeaAir, slant ) * uAirOn;
       float grit = uDust.a * uAirOn;
@@ -463,6 +474,8 @@ export interface BodyLight {
   air?: DrawnAir | null;
   /** Its air past the edge of day: for any body with air, and always with `air`. */
   twilight?: Twilight | null;
+  /** For a picture in real units (sprint 16e): what the map draws in, for looks, is left as bright as it is. */
+  real?: boolean;
 }
 
 /** Wind of `WIND` everywhere, in `windMap`'s steps, until a sea's own comes. */
@@ -509,11 +522,12 @@ export const setCover = (o: Overhead, t: Texture | null): void =>
  */
 export function lightBody(
   material: MeshLambertMaterial,
-  { dust, water, white, air, twilight }: BodyLight,
+  { dust, water, white, air, twilight, real }: BodyLight,
   overhead: Overhead = createOverhead(6371),
 ): void {
   const others = Object.entries(material.defines ?? {}).filter(
-    ([name]) => !['LOOSE_GROUND', 'OPEN_WATER', 'UNDER_AIR', 'TWILIGHT'].includes(name),
+    ([name]) =>
+      !['LOOSE_GROUND', 'OPEN_WATER', 'UNDER_AIR', 'TWILIGHT', 'REAL_UNITS'].includes(name),
   );
   material.defines = {
     ...Object.fromEntries(others),
@@ -521,6 +535,7 @@ export function lightBody(
     ...(water ? { OPEN_WATER: water.from === 'colour' ? 2 : 1 } : {}),
     ...(air && twilight ? { UNDER_AIR: 1 } : {}),
     ...(twilight ? { TWILIGHT: 1 } : {}),
+    ...(real ? { REAL_UNITS: 1 } : {}),
   };
   if (!dust && !water && !twilight) {
     patchShader(material, 'body-light', null);

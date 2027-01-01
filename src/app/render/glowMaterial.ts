@@ -21,11 +21,20 @@ import {
   type Texture,
   type WebGLRenderer,
 } from 'three';
-import { DARK, GLOW_STEP, GLOWS, type GlowLook, type HeatMap } from '../../model/surface/heat';
+import { BAND_RANGES, thermalRadiance } from '../../model/sensing';
+import {
+  DARK,
+  GLOW_STEP,
+  GLOWS,
+  halfOf,
+  kelvinOf,
+  type GlowLook,
+  type HeatMap,
+} from '../../model/surface/heat';
 import { patchShader, replaceChunk } from './shaderPatches';
 
 /** `glowOf` of `model/surface/heat.ts`, in GLSL: change both together (`test/smoke/shaders.mjs` compares them). It reads `glowTable`. */
-export const GLOW_OF = /* glsl */ `
+const glowCode = (dark: number): string => /* glsl */ `
 uniform sampler2D uGlows;
 vec3 shines( const in float kelvin ) {
   int step = int( floor( kelvin / ${GLOW_STEP.toFixed(1)} + 0.5 ) );
@@ -34,32 +43,52 @@ vec3 shines( const in float kelvin ) {
 vec3 glowOf( const in float kelvin, const in float melt, const in float molten, const in float clear ) {
   vec3 light = vec3( 0.0 );
   if ( melt > 0.0 ) light += melt * shines( molten );
-  if ( kelvin >= ${DARK.toFixed(1)} ) light += ( 1.0 - melt ) * clear * shines( kelvin );
+  if ( kelvin >= ${dark.toFixed(1)} ) light += ( 1.0 - melt ) * clear * shines( kelvin );
   return light;
 }
 `;
+export const GLOW_OF = glowCode(DARK);
+
+/** K: the coldest ground whose own light a picture in real units has: at 500 K a camera on the largest telescope would count days for it. */
+export const REAL_DARK = 500;
 
 /** `GLOWS` for `GLOW_OF`'s `uGlows`, so that the curve is worked out in one place alone. */
-export function glowTable(): DataTexture {
-  const steps = GLOWS.length / 3;
+export function glowTable(light: ArrayLike<number> = GLOWS): DataTexture {
+  const steps = light.length / 3;
   const data = Float32Array.from({ length: 4 * steps }, (_, k) =>
-    k % 4 === 3 ? 1 : GLOWS[3 * Math.floor(k / 4) + (k % 4)]!,
+    k % 4 === 3 ? 1 : light[3 * Math.floor(k / 4) + (k % 4)]!,
   );
   const t = new DataTexture(data, steps, 1, RGBAFormat, FloatType);
   t.needsUpdate = true;
   return t;
 }
 
-/** Draws a world's heat as the light it gives off, for a material's `emissiveMap`. Free it as any texture. */
+/** The same table in W/m²/sr: what ground at a heat truly gives off in each band (`thermalRadiance`). Made once. */
+let trueGlows: Float64Array | null = null;
+const realGlows = (): Float64Array =>
+  (trueGlows ??= Float64Array.from(GLOWS, (_, k) =>
+    thermalRadiance(Math.floor(k / 3) * GLOW_STEP, BAND_RANGES[k % 3]!),
+  ));
+
+/**
+ * Draws a world's heat as the light it gives off, for a material's `emissiveMap`. Free it as any texture. In real units its `userData.unit`
+ * is the W/m²/sr of a 1 in it.
+ */
 export type DrawGlow = (heat: HeatMap, anisotropy: number) => Texture;
 
 /**
  * Makes `DrawGlow` for a renderer (sprint 16e): each heat map is drawn once, by `GLOW_OF`, into a picture of its own size, which the
  * sphere then wears. Not worked out on the sphere itself: there a pixel sees many of the map's, or parts of
  * four, and it is their light that must be averaged. The glow of their mean heat is far from the same.
+ *
+ * With `real` it is true light and not the map's look: float16s, over the brightest that the map holds.
  */
-export function createGlowDrawer(renderer: WebGLRenderer): { draw: DrawGlow; dispose(): void } {
-  const table = glowTable();
+export function createGlowDrawer(
+  renderer: WebGLRenderer,
+  real = false,
+): { draw: DrawGlow; dispose(): void } {
+  const table = glowTable(real ? realGlows() : GLOWS);
+  const code = real ? glowCode(REAL_DARK) : GLOW_OF;
   const quad = new Mesh(new PlaneGeometry(2, 2));
   quad.frustumCulled = false;
   const scene = new Scene().add(quad);
@@ -77,19 +106,21 @@ export function createGlowDrawer(renderer: WebGLRenderer): { draw: DrawGlow; dis
       new ShaderMaterial({
         uniforms: {
           uGlows: { value: table },
+          uOver: { value: 1 },
           ...Object.fromEntries(names.map((n): [string, IUniform] => [n, { value: null }])),
         },
         blending: NoBlending,
         depthTest: false,
         depthWrite: false,
         vertexShader: 'void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
-        fragmentShader: `${GLOW_OF}
+        fragmentShader: `${code}
+uniform float uOver;
 ${names.map((name) => `uniform sampler2D ${name};`).join('\n')}
 void main() {
   // The map's first row is the north, and a picture's the south.
   ivec2 at = ivec2( gl_FragCoord.xy );
   at.y = textureSize( uTemperature, 0 ).y - 1 - at.y;
-  gl_FragColor = vec4( glowOf( ${has('uTemperature', '0.0')}, ${has('uMelt', '0.0')}, ${has('uMolten', '0.0')}, ${has('uClear', '1.0')} ), 1.0 );
+  gl_FragColor = vec4( glowOf( ${has('uTemperature', '0.0')}, ${has('uMelt', '0.0')}, ${has('uMolten', '0.0')}, ${has('uClear', '1.0')} ) / uOver, 1.0 );
 }`,
       });
     materials.set(key, material);
@@ -111,6 +142,7 @@ void main() {
     });
     const material = materialFor(layers.map((l) => l.name));
     for (const { name, t } of layers) material.uniforms[name]!.value = t;
+    material.uniforms['uOver']!.value = (target.texture.userData['unit'] as number) ?? 1;
     quad.material = material;
     const before = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
@@ -130,13 +162,14 @@ void main() {
       const target = new WebGLRenderTarget(heat.width, heat.height, {
         depthBuffer: false,
         // Bytes in sRGB: the card turns the light into them, and back before it averages.
-        colorSpace: SRGBColorSpace,
+        ...(real ? { type: HalfFloatType } : { colorSpace: SRGBColorSpace }),
         wrapS: RepeatWrapping,
         magFilter: LinearFilter,
         minFilter: LinearMipmapLinearFilter,
         generateMipmaps: true,
         anisotropy,
       });
+      if (real) target.texture.userData['unit'] = brightestOf(heat);
       made.set(target, heat);
       target.texture.addEventListener('dispose', () => {
         made.delete(target);
@@ -155,6 +188,20 @@ void main() {
     },
   };
 }
+
+/** W/m²/sr, in its brightest band, of the hottest place of a map. */
+function brightestOf({ temperature, molten }: HeatMap): number {
+  let hottest = 0;
+  // Float16s of no less than 0 are in order as they stand.
+  for (const layer of [temperature, molten])
+    layer?.forEach((h) => (hottest = Math.max(hottest, h)));
+  const k = 3 * Math.min(GLOWS.length / 3 - 1, Math.round(kelvinOf(hottest) / GLOW_STEP));
+  return Math.max(...realGlows().subarray(k, k + 3), 1e-30);
+}
+/** Whether any of a world's heat shines enough for a picture in real units. */
+export const reallyGlows = ({ temperature, melt }: HeatMap): boolean =>
+  melt !== null || temperature.some((half) => half >= REAL_DARK_HALF);
+const REAL_DARK_HALF = halfOf(REAL_DARK);
 
 /**
  * How much of its glow a place shows: the factor on its `emissiveMap`, by the luminance of that (`glows`) and of the

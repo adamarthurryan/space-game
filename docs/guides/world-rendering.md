@@ -1,6 +1,6 @@
 # How a world is drawn: a guide
 
-> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** sprint 16e's look 1 (1 January 2027, steps 1 to 8 built). Since sprint 16d: maps hold heat in place of glow, and true slopes; Surface detail is Low or Medium; maps are kept on disk; and a whole system's are made in the background when it is opened ([section 14](#14-sizes-worker-memory)).
+> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** sprint 16e's step 11 (1 January 2027): the sensors view draws the same worlds in real units ([section 17](#17-exposure-what-is-physical-and-what-is-for-looks)). Since sprint 16d: maps hold heat in place of glow, and true slopes; Surface detail is Low or Medium; maps are kept on disk; and a whole system's are made in the background when it is opened ([section 14](#14-sizes-worker-memory)).
 
 This guide follows a generated world from its saved facts to the screen. It is the companion of [generator.md](generator.md), which ends where this one begins: at a body's `WorldFacts`. It covers two layers of work: working out what the world is like, place by place (`src/model/surface/`), and drawing it (`src/app/store/` for the jobs, `src/app/render/` for the materials). Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#celestial-bodies), [features.md](../features.md), [decisions.md](../decisions.md) or the folders' own `CLAUDE.md` files, those win, and this guide should be fixed.
 
@@ -446,6 +446,28 @@ Aurorae alone are in real units, and need a scale. `exposure.ts` has two: the da
 
 `exposure.ts`, `twilight.ts`, `aurora.ts`'s brightness, the glint and the airless ground's light are physical, within their named approximations.
 
+### The same worlds in real units: the sensors view
+
+Since sprint 16e's step 11 a second renderer, `app/render/sensor/`, draws what a telescope's CCD counts. It uses the map's own `BodyLayer` and materials with an option, `real`; without it they draw as before, which `shaders.mjs` holds them to. With it:
+
+| | On the map | In the sensors view |
+| --- | --- | --- |
+| Starlight | the same for every body | `sunlight`: true for the distance and the star, in W/m² for each of three bands; a companion's too |
+| Night side | black | lit by its brightest neighbour (`pointFlux`), as the Moon is by the Earth; the real Earth's city lights at `CITY_LIGHTS`, a guess |
+| A map's colour | tinted and greyed for looks | the reflectance. An airless real body's photograph is scaled to its measured mean (`groundShare`); the others are read as they are (`REAL_MEANS`, for when they are points) |
+| Air | 0.35 of its depth, capped | all of it |
+| Glint, dust over the sea | held down | as they are |
+| Glow | `GLOWS`, for an eye | Planck's law, from 500 K (`REAL_DARK`) |
+| Aurorae | at about a third of their light, through the film curve | mended by `DRAWN_SHARE`, in W/m² |
+| Rings | partly their own light | light scattered once, by their depth (`ringShare`) |
+| Curve | ACES | none: electrons, and the stretch |
+
+**The steps of a picture.** (1) `SensorBodies` says what is in the field, draws each disc by a camera of its own, far to near, and puts them over each other: a near world hides what is behind it, and air lets it through. Numbers are float16s, so each picture has a unit, with the brightest lit ground near 4,096. (2) The optics' blur, one width for each band. (3) `PointSources` adds what is under a pixel or so across, with a round mirror's rings. Points aren't blurred again. (4) Electrons, noise and the full well. (5) The stretch. `sensorPasses.ts` has the passes. Each has its twin in `model/sensing/`.
+
+**Exposure** is set by the brightest pixel, read back from a small copy at most four times a second, and at once when the view or a setting changes.
+
+**Left out there:** eclipses and shadows from one body on another, light from a second neighbour, light scattered more than once in rings (so dense ones, such as Saturn's B ring, come out too dark), background stars, belts, ships, and a star's darker limb. A point in front of a disc adds its light and hides nothing. The limb's shell of air is as high as on the map, 1.5 to 6% of the radius.
+
 ## 18. Quality settings and costs
 
 **Settings → Graphics → Surface detail:**
@@ -503,7 +525,7 @@ Step 13 listed eight places where what a world is and how it is seen are still m
 | In the layers, `wear` partly stands for brightness, and ridges and spurs are drawn too wide | yes, but no longer for lava | fine for pictures, wrong for heights up close |
 | `app/render/` sets the air's strength, its cap on blue and `eyeWhite` for looks | partly: aurorae are now real, and `exposure.ts` exists for them alone | these become settings of a view |
 
-Three more: sunlight is the same at every distance; a companion's light is set for looks; and heat's curve isn't tied to the light that falls on the world.
+Three more: sunlight is the same at every distance; a companion's light is set for looks; and heat's curve isn't tied to the light that falls on the world. None of the three holds in the sensors view.
 
 What is already apart: heights, materials, temperature and melt are physical values, and the colour map holds reflectance and not light, so everything lit live can go on being live.
 
@@ -512,7 +534,7 @@ What is already apart: heights, materials, temperature and melt are physical val
 - **`npx vitest run src/model/surface`**: small maps of hand-made worlds (`testInputs.ts`).
 - **`generation/scenarios/generatedSurfaces.test.ts`**: generated worlds of every kind, the same after a save and load. **`aurorae.test.ts`** beside it: rings held to measurements.
 - **`src/app/render/*.test.ts`**: the light functions, twilight, exposure, styles. They can't run the shaders: the smoke tests do.
-- **`node test/smoke/run.mjs shaders`** (sprint 16e): each GLSL function with a TypeScript twin, drawn for known inputs and compared number by number, and six worlds close up against the pictures recorded in `test/smoke/shaders/`. It says how far apart they are. The worlds are always drawn by the software renderer, so a GPU changes nothing. Its header says how to record them anew.
+- **`node test/smoke/run.mjs shaders`** (sprint 16e): each GLSL function with a TypeScript twin, drawn for known inputs and compared number by number, and six worlds close up against the pictures recorded in `test/smoke/shaders/`. It says how far apart they are. The worlds are always drawn by the software renderer, so a GPU changes nothing. Its header says how to record them anew. **`node test/smoke/run.mjs sensors`** checks the sensors view's picture in numbers: a point's width and light, a crescent's electrons, what is hidden.
 - **`node test/smoke/run.mjs surfaces`**: maps in a real browser. **`cache`**: the disk cache and the background fill; a system filled and reloaded has no map made again and the same pixels. `node test/smoke/screens.mjs <dir>` takes pictures of the main screens and of worlds close up.
 - **`npm run surfaces -- [seed | seed/body …] --out <dir>`**: maps as PNG files, with a sheet of lit globes for each kind. `--kind cratered --count 36`, `--level 0|1|2`, `--night`, `--clouds`, `--flat`. It does its own simple lighting: no air, twilight or aurorae.
 - **`npm run perf`**: `surface.perf.ts` times each family at each size, and `generatedSurfaces.perf.ts` whole systems. **`npm run smoke:perf`** gives frame times; `PERF_SEED=seed-4` for one world close up.

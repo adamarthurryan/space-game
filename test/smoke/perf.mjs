@@ -12,6 +12,9 @@
 // Settings → Surface detail on PERF_DETAIL (default medium, as the game's; low). `frames` over the run is the figure to
 // compare there: the stages' times leave out the drawing itself, which
 // SwiftShader does in another process. Either way SwiftShader says nothing of a real GPU.
+//
+// PERF_SENSORS=1 measures the sensors view's picture instead (sprint 16e), with the clock running: the Earth filling it, and then
+// Jupiter and its moons from there. It says how long a picture takes.
 
 import { resolve } from 'node:path';
 import { outDir, smoke, url } from './lib.mjs';
@@ -83,6 +86,53 @@ async function closeUp(page, check) {
   check(frames > 0 && sphere.textured, 'frames were drawn, with a map');
 }
 
+/** The sensors view's picture, near a world and far from one. */
+async function sensors(page, check) {
+  await setDetail(page);
+  await page.goto(url);
+  await page.waitForFunction(() => window.__spaceGame?.frame);
+  await page.keyboard.press('s');
+  for (const [target, telescope] of [
+    ['earth', 'close-range-camera'],
+    ['jupiter', 'refractor-100mm'],
+  ]) {
+    await page.evaluate(
+      ([target, telescope]) => {
+        const s = window.__spaceGame.sensorsStore.getState();
+        s.setTarget(target);
+        s.setTelescope(telescope);
+        s.frameTarget();
+      },
+      [target, telescope],
+    );
+    await sleep(8000);
+    const { pictures, gaps, width, seen } = await page.evaluate(async (ms) => {
+      const g = window.__spaceGame;
+      const before = g.sensors().picture.pictures;
+      const gaps = [];
+      let last = performance.now();
+      const end = last + ms;
+      while (last < end) {
+        await new Promise(requestAnimationFrame);
+        const now = performance.now();
+        gaps.push(now - last);
+        last = now;
+      }
+      const { pictures, width, seen } = g.sensors().picture;
+      return { pictures: pictures - before, gaps, width, seen };
+    }, RUN_MS);
+    gaps.sort((a, b) => a - b);
+    const at = (k) => gaps[Math.floor(k * (gaps.length - 1))];
+    const count = (as) => seen.filter((b) => b.as === as).length;
+    console.log(
+      `\n  ${target} through ${telescope}, ${width} × 1024 px, ${count('disc')} disc(s) and ${count('point')} point(s): ` +
+        `${pictures} pictures in ${(RUN_MS / 1000).toFixed(0)} s; frame ${at(0.5).toFixed(0)} ms median, ${at(0.95).toFixed(0)} p95, ${at(1).toFixed(0)} max`,
+    );
+    check(pictures > 0, `${target} is drawn`);
+  }
+  await page.screenshot({ path: resolve(outDir, 'perf-3-sensors.png') });
+}
+
 const stress = async (page, check) => {
   await setDetail(page);
   await page.goto(url);
@@ -140,4 +190,7 @@ const stress = async (page, check) => {
   check(frames > 0 && stats['frame'] !== undefined, 'frame statistics were collected');
 };
 
-await smoke('Performance report (sprint 10)', SEED ? closeUp : stress);
+await smoke(
+  'Performance report (sprint 10)',
+  process.env.PERF_SENSORS === '1' ? sensors : SEED ? closeUp : stress,
+);

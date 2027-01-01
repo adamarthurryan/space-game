@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** steps 1 to 10 of 16 are built, and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Carrying on to steps 11 to 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** steps 1 to 11 of 16 are built, and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Carrying on to steps 12 to 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -764,3 +764,21 @@ From the user, during step 7. **For step 16 to enter in `docs/decisions.md`:**
 - **Steps 11 to 13:** hand what was measured to `setReading({ exposure, stretch, histograms })`: three histograms for colour, else one. Auto's words, the histogram and "Set" read it. It is state, so write it a few times a second at most, not each frame.
 - **Step 12:** the eye has no reading. Its panel says only that it gets used to the light.
 - **Look 2:** the panel is longer than the window for the CCD, as an inspector can be, with its section titles kept in sight.
+
+### Step 11: The CCD
+
+- **Built:** `app/render/sensor/` (`SensorRenderer`, `SensorScene`, `SensorBodies`, `PointSources`, `sensorPasses.ts`, the pure `sensorFrame.ts`, and `sensorInput.ts`: the wheel, a drag and a double click); `grain.ts`, `pointShare`, `pointReach`, `jinc`, `hides` and `autoStretchOf` in `model/sensing/`; a `real` option on the map's `BodyLayer`, ground light, air, aurorae and glow; the real field's outline; "Earth is in the way." in the caption (`inTheWay`). The eye and heat say "Not built yet". The order of a picture, and what each material does in real units, is in [world-rendering.md](../docs/guides/world-rendering.md), section 17.
+- **A body is drawn by itself and then put over the picture,** far to near, with a camera and a depth range of its own, and from no more than 500 radii off through a narrower view. That is what lets a moon and the planet 10⁶ km behind it both be sharp. Air is put over by premultiplied alpha: what shines adds, what hides takes away.
+- **Real light on worlds:** a night side is lit by its brightest neighbour (earthshine; the Moon at half a second has some 10,000 electrons from it), a companion star by what it gives, rings by light scattered once. Aurorae are mended by the share step 2 measured (0.335 and 0.39), and only here. The real Earth's cities are at a round 100 nW/cm²/sr, general knowledge that a search didn't confirm.
+- **Points:** a body under about a pixel in radius. A round mirror's pattern with its rings, once the finest detail is 2 to 4 pixels; under that, a bell curve summed over each pixel, as the rings are too fine to draw. A point and a disc of the same moon give the same light to 8%.
+- **The exposure** goes by the brightest pixel, and for a star or a point by what it would be at its middle, which float16s can't always hold. It is measured at most four times a second, and at once when the view or a setting changes.
+- **Pictures on a slow machine:** one that takes over 50 ms is followed by a rest as long while only the clock moves, so that the panel answers. On the software renderer a picture takes some 0.25 s (the Earth, filling it) to 0.5 s (Jupiter from the Earth, with a wide blur) at 1,201 × 1,024; frames are 17 ms at the median. `PERF_SENSORS=1 npm run smoke:perf` measures it. Not tried on a real GPU.
+- **Checked in numbers** (`sensors.mjs`, `shaders.mjs`): the blur is as wide as asked to 0.2% and keeps all the light; a point is 6.65 px wide at half its light, for 6.62 by the optics; Ganymede has `pointFlux`'s light to 1%.
+- **Deviations:** bodies are seen where they are now (no light's delay), as on the map. Stars, belts and ships aren't drawn. No eclipses, and no shadow of one body on another. A point before a disc adds its light and hides nothing. Dense rings, such as Saturn's B ring, come out too dark, as light scattered more than once is left out.
+
+**For the steps after it:**
+
+- **Step 12:** take the picture `SensorRenderer.light` (after the optics and the points) in place of `counts` and `shown`; it is W/m²/sr by band times `unit`. `SensorView`'s `drawn` decides which sensors have a picture. The small copy, `brightest`, holds the most of each 8 × 8 pixels, and not the mean.
+- **Step 13:** `balanceOf` is already used by `shown` (`uBalance`), for all three balances. Heat needs a scene of its own band from `BodyLayer`: no body writes one yet.
+- **Step 14:** average scenes before the `optics` pass. `SensorBodies.look` and `draw` take any time.
+- **Look 2:** the CCD's resolution (S16e-21) is to be raised again. An automatic exposure on a large telescope near a world is a fraction of a nanosecond ("0.00737 ns" for the Earth from 60,000 km on the 30 m class): right, and odd to read. The real field is a dot over a near world on any telescope from 1 m up.

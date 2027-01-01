@@ -1,0 +1,461 @@
+import {
+  FloatType,
+  HalfFloatType,
+  Matrix3,
+  NearestFilter,
+  Vector3,
+  WebGLRenderer,
+  WebGLRenderTarget,
+} from 'three';
+import { FILTERS, type Filter, type Sensor } from '../../../foundation/content/telescopes';
+import {
+  autoExposure,
+  autoStretchOf,
+  balanceOf,
+  blurPixels,
+  electrons,
+  histogramOf,
+  noiseOf,
+  pixelAngleOf,
+  pointShare,
+  SENSOR_GRID,
+  sharpness,
+  wavelengthOf,
+  type Bands,
+  type Histogram,
+} from '../../../model/sensing';
+import { shipPointAt, type World } from '../../../model/sim/world';
+import { useSettings } from '../../store/settings';
+import {
+  chosenOf,
+  sensorShipOf,
+  settingsOf,
+  shownView,
+  targetOf,
+  useSensors,
+  type SensorReading,
+} from '../../store/useSensors';
+import { useWorld } from '../../store/useWorld';
+import { BodyTextures, browserLoader } from '../bodyTextures';
+import { registerDebug } from '../debugHandle';
+import { createGlowDrawer, reallyGlows } from '../glowMaterial';
+import { SurfaceTextures } from '../surfaceTextures';
+import { PointSources, type PointLightSource } from './pointSource';
+import { SensorBodies, type SensorView } from './sensorBodies';
+import { BRIGHTEST_OF, SAMPLE_OF, SensorPasses } from './sensorPasses';
+
+/** ms between two pictures of something that doesn't change, and between two measurements of one that does. */
+const REST_MS = 250;
+/** ms: a picture that takes longer than this (a software renderer's) is followed by a rest as long, so that the panel still answers. */
+const SLOW_MS = 50;
+/** Electrons: a point's light is drawn out to where a pixel holds less than this, a tenth of the read noise. */
+const FAINT = 0.3;
+/** How wide the picture may be, over its height. */
+const WIDEST = 4;
+
+/** What the last picture came to. */
+interface Measured {
+  /** Electrons of one of the picture's units in each channel, by the exposure used. */
+  each: Bands;
+  reading: SensorReading;
+}
+
+/**
+ * The sensors view's picture (sprint 16e): what the chosen telescope's CCD counts of its target now, and on the screen what is made of that.
+ * A renderer of its own, with its own canvas, which runs only while that view shows; the map's runs the clock meanwhile.
+ *
+ * Every picture is `SENSOR_GRID` pixels high, whatever the screen's density, and one of its pixels is one of the sensor's (S16e-21). A
+ * small copy is read back four times a second, and at once when what is looked at or how is changed, for the automatic exposure and
+ * stretch and the histogram.
+ */
+export class SensorRenderer {
+  private readonly renderer = new WebGLRenderer({ antialias: false });
+  private readonly system: World['system'];
+  private readonly textures: BodyTextures;
+  private readonly glow: ReturnType<typeof createGlowDrawer>;
+  private readonly surfaces: SurfaceTextures;
+  private readonly bodies: SensorBodies;
+  private readonly passes: SensorPasses;
+  private readonly points = new PointSources();
+  private readonly host: HTMLElement;
+  private readonly resize: ResizeObserver;
+  /** Light per band; the same half blurred, and by channel; what each pixel counted; and the two small copies. */
+  private readonly scene = target(HalfFloatType);
+  private readonly half = target(HalfFloatType);
+  private readonly light = target(HalfFloatType);
+  private readonly counts = target(HalfFloatType);
+  private readonly brightest = target(FloatType);
+  private readonly sample = target(FloatType);
+  private width = 1;
+  private raf = 0;
+  private key: readonly unknown[] = [];
+  private drawnAt = -Infinity;
+  /** ms that the last picture held the browser up; null until the frame after it. */
+  private took: number | null = 0;
+  private measuredAt = -Infinity;
+  private toldAt = -Infinity;
+  private brightestLight: Bands = [0, 0, 0];
+  private measured: Measured | null = null;
+  private last: { view: SensorView; points: PointLightSource[]; pointsDrawn: number } | null = null;
+  /** Pictures drawn: each has its own grain. */
+  private pictures = 0;
+  private held: number | null = null;
+  private seed = 0;
+
+  constructor(host: HTMLElement) {
+    this.host = host;
+    this.system = useWorld.getState().world.system;
+    const { renderer } = this;
+    renderer.autoClear = false;
+    renderer.setClearColor(0x000000, 0);
+    const anisotropy = renderer.capabilities.getMaxAnisotropy();
+    this.textures = new BodyTextures(browserLoader(), anisotropy);
+    this.glow = createGlowDrawer(renderer, true);
+    this.surfaces = new SurfaceTextures(anisotropy, this.glow.draw, undefined, (_, heat) =>
+      reallyGlows(heat),
+    );
+    this.bodies = new SensorBodies(this.system, this.textures, this.surfaces);
+    this.passes = new SensorPasses(renderer);
+    const canvas = renderer.domElement;
+    canvas.style.display = 'block';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    host.appendChild(canvas);
+    this.resize = new ResizeObserver(() => this.fit());
+    this.resize.observe(host);
+    this.fit();
+    registerDebug('sensorPicture', {
+      state: () => this.debug(),
+      pixel: (x, y) => this.pixel(x, y),
+      sum: (x, y, half) => this.sumAbout(x, y, half),
+      hold: (seed) => {
+        this.held = seed;
+        this.key = [];
+      },
+    });
+  }
+
+  private fit(): void {
+    const { clientWidth, clientHeight } = this.host;
+    if (clientWidth === 0 || clientHeight === 0) return;
+    const width = Math.round(SENSOR_GRID * Math.min(WIDEST, clientWidth / clientHeight));
+    if (width === this.width) return;
+    this.width = width;
+    this.renderer.setSize(width, SENSOR_GRID, false);
+    for (const t of [this.scene, this.half, this.light, this.counts]) t.setSize(width, SENSOR_GRID);
+    const small = (t: WebGLRenderTarget, of: number) =>
+      t.setSize(Math.floor(width / of), SENSOR_GRID / of);
+    small(this.brightest, BRIGHTEST_OF);
+    small(this.sample, SAMPLE_OF);
+    this.key = [];
+  }
+
+  start(): void {
+    const next = () => {
+      this.raf = requestAnimationFrame(next);
+      this.frame();
+    };
+    next();
+  }
+
+  private frame(): void {
+    const { world } = useWorld.getState();
+    // A load or a new game: the view makes another renderer for it.
+    if (world.system !== this.system) return;
+    const state = useSensors.getState();
+    const ship = sensorShipOf(state, world);
+    const aim = targetOf(state);
+    if (ship === null || aim === null) return;
+    const settings = settingsOf(state);
+    const now = performance.now();
+    const look = [
+      ship,
+      aim,
+      state.telescope,
+      state.sensor,
+      settings.filter,
+      settings.view.field,
+      ...settings.view.offset,
+      settings.exposure,
+      settings.stretch,
+      settings.balance,
+      this.width,
+      this.held,
+    ];
+    const key = [...look, world.clock.t];
+    const changed = (upTo: number) =>
+      key.length !== this.key.length || key.slice(0, upTo).some((v, k) => v !== this.key[k]);
+    this.took ??= now - this.drawnAt;
+    const since = now - this.drawnAt;
+    const other = changed(look.length);
+    if (!other && since < (changed(key.length) ? restAfter(this.took) : REST_MS)) return;
+    const measure = other || now - this.measuredAt >= REST_MS;
+    if (!this.draw(world, measure)) return;
+    this.key = key;
+    this.drawnAt = now;
+    this.took = null;
+    if (measure) this.measuredAt = now;
+  }
+
+  /** One picture. False if there is nowhere to look from. */
+  private draw(world: World, measure: boolean): boolean {
+    const state = useSensors.getState();
+    const { telescope, sensor } = chosenOf(state);
+    const t = world.clock.t;
+    const ship = shipPointAt(world, sensorShipOf(state, world)!, t);
+    if (!ship) return false;
+    const settings = settingsOf(state);
+    const view = shownView(state);
+    const pixel = pixelAngleOf(view);
+    const colour = settings.filter === 'colour';
+    const filters: Filter[] = colour
+      ? [FILTERS.red, FILTERS.green, FILTERS.blue]
+      : [FILTERS[settings.filter], FILTERS[settings.filter], FILTERS[settings.filter]];
+    const waves = filters.map((f) => wavelengthOf(sensor, f));
+    /** The picture's channels: three in colour, and else all that the filter lets through in the first. */
+    const channels = ([r, g, b]: Bands): Bands => {
+      if (colour) return [r, g, b];
+      const [x, y, z] = filters[0]!.bands;
+      return [r * x + g * y + b * z, 0, 0];
+    };
+
+    const detail = useSettings.getState().graphics.surfaceDetail;
+    const seen = this.bodies.look(
+      t,
+      ship.state.r,
+      ship.parentId,
+      targetOf(state)!,
+      view,
+      this.width,
+      detail,
+    );
+    this.bodies.draw(this.renderer, seen, this.scene);
+
+    // The optics.
+    const u = this.passes.uniforms('optics');
+    const mix = u['uMix']!.value as Matrix3;
+    const blur = u['uBlur']!.value as Vector3;
+    const [x, y, z] = filters[0]!.bands;
+    if (colour) mix.identity();
+    else mix.set(x, y, z, 0, 0, 0, 0, 0, 0);
+    blur.set(...(waves.map((w) => blurPixels(telescope, w, view)) as [number, number, number]));
+    u['uWay']!.value = [1, 0];
+    this.passes.draw('optics', this.scene.texture, this.half);
+    mix.identity();
+    u['uWay']!.value = [0, 1];
+    this.passes.draw('optics', this.half.texture, this.light);
+
+    // The points, and the brightest pixel that they or a star make, which the picture itself may not hold.
+    const finest = waves.map((w) => sharpness(telescope.aperture, w) / pixel) as [
+      number,
+      number,
+      number,
+    ];
+    const peak = (flux: Bands): Bands => {
+      const [a, b, c] = channels(flux);
+      const of = (light: number, k: 0 | 1 | 2) =>
+        (light / pixel ** 2) * pointShare(0, 0, finest[k]);
+      return [of(a, 0), of(b, 1), of(c, 2)];
+    };
+    const inside = seen.points.filter(
+      (p) => p.x >= 0 && p.x < this.width && p.y >= 0 && p.y < SENSOR_GRID,
+    );
+    const tops = [channels(seen.brightest), ...inside.map((p) => peak(p.flux))];
+    const expose = (light: Bands) => {
+      if (settings.exposure !== 'auto') return settings.exposure;
+      const used = colour ? [0, 1, 2] : [0];
+      const seconds = used.map(
+        (k) => autoExposure(light[k]!, telescope, sensor, pixel, filters[k]!).seconds,
+      );
+      return { seconds: Math.min(...seconds) };
+    };
+    const per = (exposure: { seconds: number }) =>
+      filters.map((f) =>
+        electrons(1 / seen.unit, telescope, sensor, pixel, exposure, f),
+      ) as unknown as Bands;
+    // Lit ground is seldom all white: leave room for a longer exposure than the brightest it could be asks for.
+    const guess = expose(highest(tops).map((v) => v / 20) as unknown as Bands);
+    const points = seen.points.map(({ x: px, y: py, flux }) => ({
+      x: px,
+      y: py,
+      light: channels(flux).map((f) => (f / pixel ** 2) * seen.unit) as unknown as Bands,
+    }));
+    const faint = FAINT / Math.max(...per(guess));
+    const pointsDrawn = this.points.draw(this.renderer, this.light, points, finest, faint);
+    this.last = { view: seen, points, pointsDrawn };
+
+    if (measure || !this.measured) {
+      this.passes.draw('brightest', this.light.texture, this.brightest);
+      this.brightestLight = highest([
+        times(mostOf(this.read(this.brightest)), 1 / seen.unit),
+        ...inside.filter((p) => p.star).map((p) => peak(p.flux)),
+        ...seen.seen
+          .filter((s) => s.as === 'disc' && this.system.bodies[s.id]!.star)
+          .map(() => channels(seen.brightest)),
+      ]);
+    }
+    const exposure = expose(this.brightestLight);
+    const each = per(exposure);
+    if (this.held !== null) this.seed = this.held;
+    else this.seed = this.pictures;
+    this.pictures++;
+    const c = this.passes.uniforms('counts');
+    (c['uEach']!.value as Vector3).set(...each);
+    c['uRest']!.value = noiseOf(0, sensor, exposure) ** 2;
+    c['uWell']!.value = sensor.fullWell;
+    c['uSeed']!.value = this.seed;
+    this.passes.draw('counts', this.light.texture, this.counts);
+
+    if (measure || !this.measured) {
+      this.passes.draw('sample', this.counts.texture, this.sample);
+      const histograms = this.histograms(
+        sensor,
+        colour,
+        times(this.brightestLight, seen.unit),
+        each,
+      );
+      const balance = this.balance(sensor, colour, settings.balance, histograms);
+      const stretch =
+        settings.stretch === 'auto' ? autoStretchOf(histograms, balance) : settings.stretch;
+      this.measured = { each, reading: { exposure, stretch, histograms } };
+      const now = performance.now();
+      if (state.reading === null || now - this.toldAt >= REST_MS) {
+        this.toldAt = now;
+        useSensors.getState().setReading(this.measured.reading);
+      }
+    }
+    const { histograms, stretch } = this.measured.reading;
+    const s = this.passes.uniforms('shown');
+    (s['uBalance']!.value as Vector3).set(
+      ...this.balance(sensor, colour, settings.balance, histograms),
+    );
+    s['uColour']!.value = colour;
+    s['uWell']!.value = sensor.fullWell;
+    this.passes.setStretch(settings.stretch === 'auto' ? stretch : settings.stretch);
+    this.passes.draw('shown', this.counts.texture, null);
+    return true;
+  }
+
+  private balance(
+    sensor: Sensor,
+    colour: boolean,
+    balance: Parameters<typeof balanceOf>[0],
+    histograms: readonly Histogram[],
+  ): Bands {
+    const star = this.system.bodies[this.system.rootId]!.star;
+    return colour && star ? balanceOf(balance, star, sensor, histograms) : [1, 1, 1];
+  }
+
+  private histograms(
+    { fullWell }: Sensor,
+    colour: boolean,
+    brightest: Bands,
+    each: Bands,
+  ): Histogram[] {
+    const pixels = this.read(this.sample);
+    return (colour ? [0, 1, 2] : [0]).map((k) => {
+      const values = new Float32Array(pixels.length / 4);
+      for (let i = 0; i < values.length; i++) values[i] = pixels[4 * i + k]! * fullWell;
+      const h = histogramOf(values, fullWell);
+      // A point can lie between the pixels looked at.
+      return { ...h, most: Math.max(h.most, Math.min(fullWell, brightest[k]! * each[k]!)) };
+    });
+  }
+
+  private read(from: WebGLRenderTarget): Float32Array {
+    const { width, height } = from;
+    const out = new Float32Array(4 * width * height);
+    this.renderer.readRenderTargetPixels(from, 0, 0, width, height, out);
+    return out;
+  }
+
+  private debug() {
+    const { last, measured } = this;
+    return {
+      pictures: this.pictures,
+      width: this.width,
+      height: SENSOR_GRID,
+      seed: this.seed,
+      points: last?.pointsDrawn ?? 0,
+      seen: last?.view.seen ?? [],
+      unit: last?.view.unit ?? 0,
+      reading: measured?.reading ?? null,
+      memory: { ...this.renderer.info.memory },
+      programs: this.renderer.info.programs?.length ?? 0,
+    };
+  }
+
+  /** What one pixel of the last picture holds at each step, from its left and bottom edges: W/m²/sr by band, then by channel, then electrons. */
+  private pixel(x: number, y: number) {
+    const unit = this.last?.view.unit ?? 1;
+    const well = chosenOf(useSensors.getState()).sensor.fullWell;
+    const one = (from: WebGLRenderTarget, k: number) => {
+      const out = new Uint16Array(4);
+      this.renderer.readRenderTargetPixels(from, Math.floor(x), Math.floor(y), 1, 1, out);
+      return Array.from(out.subarray(0, 3), (h) => fromHalf(h) * k);
+    };
+    return {
+      scene: one(this.scene, 1 / unit),
+      light: one(this.light, 1 / unit),
+      electrons: one(this.counts, well),
+    };
+  }
+
+  private sumAbout(x: number, y: number, half: number): Bands {
+    const side = 2 * half + 1;
+    const out = new Uint16Array(4 * side * side);
+    const [left, low] = [Math.floor(x) - half, Math.floor(y) - half];
+    this.renderer.readRenderTargetPixels(this.light, left, low, side, side, out);
+    const sums: [number, number, number] = [0, 0, 0];
+    for (let i = 0; i < out.length; i += 4)
+      for (const k of [0, 1, 2] as const) sums[k] += fromHalf(out[i + k]!);
+    return times(sums, 1 / (this.last?.view.unit ?? 1));
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.raf);
+    registerDebug('sensorPicture', null);
+    this.resize.disconnect();
+    this.bodies.dispose();
+    this.points.dispose();
+    this.passes.dispose();
+    this.textures.dispose();
+    this.surfaces.dispose();
+    this.glow.dispose();
+    for (const t of [this.scene, this.half, this.light, this.counts, this.brightest, this.sample])
+      t.dispose();
+    this.renderer.dispose();
+    // A browser keeps a few contexts at most, and frees one only when it likes.
+    this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
+  }
+}
+
+/** ms from one picture to the next while only the clock moves. */
+const restAfter = (took: number): number => (took > SLOW_MS ? 2 * took : 0);
+
+const target = (type: typeof HalfFloatType | typeof FloatType): WebGLRenderTarget =>
+  new WebGLRenderTarget(1, 1, {
+    type,
+    depthBuffer: false,
+    minFilter: NearestFilter,
+    magFilter: NearestFilter,
+  });
+const times = ([a, b, c]: Bands, k: number): Bands => [a * k, b * k, c * k];
+const highest = (lights: readonly Bands[]): Bands =>
+  [0, 1, 2].map((k) => Math.max(0, ...lights.map((l) => l[k]!))) as unknown as Bands;
+function mostOf(pixels: Float32Array): Bands {
+  const top: [number, number, number] = [0, 0, 0];
+  for (let i = 0; i < pixels.length; i += 4)
+    for (const k of [0, 1, 2] as const) top[k] = Math.max(top[k], pixels[i + k]!);
+  return top;
+}
+/** A float16's value. */
+function fromHalf(h: number): number {
+  const sign = h & 0x8000 ? -1 : 1;
+  const exponent = (h >> 10) & 31;
+  const part = h & 1023;
+  if (exponent === 0) return sign * part * 2 ** -24;
+  if (exponent === 31) return part ? NaN : sign * Infinity;
+  return sign * (1 + part / 1024) * 2 ** (exponent - 15);
+}

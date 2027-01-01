@@ -17,6 +17,7 @@ import {
   type Scene,
   type Texture,
 } from 'three';
+import type { Vec3 } from '../../../foundation/math/vec3';
 import { getBody, type Body, type BodySystem } from '../../../model/system/body';
 import { bodyOrientation } from '../../../model/system/orientation';
 import { surfaceInputOf, type SurfaceInput } from '../../../model/surface/input';
@@ -36,6 +37,7 @@ import {
   bodyStyle,
   drawnAir,
   genericTexture,
+  groundShare,
   limbStyle,
   ownTint,
   RINGS_BY_ID,
@@ -43,7 +45,8 @@ import {
   twilightOf,
   type BodyTwilight,
 } from '../bodyStyle';
-import { STARLIGHT } from '../exposure';
+import { CITY_LIGHTS, STARLIGHT } from '../exposure';
+import { SLOPE_CODE } from '../../../model/surface/slopes';
 import { lightClouds } from '../twilight';
 import { AURORA_PX, auroraPhase, AuroraRings } from '../auroraMaterial';
 import { createAtmosphereShell, restyleAtmosphere } from '../atmosphereMaterial';
@@ -84,10 +87,10 @@ export const companionIntensity = (luminosity: number, mainLuminosity: number): 
  * A unit sphere with its tangents: at each vertex the way its map's u grows, east. With them the slopes of a
  * world's normal map (S16d-22) turn the light by just what they say. Without, three.js works the two directions out
  * from the map's coordinates and keeps their unequal lengths: half the slope to the east at the equator,
- * and next to none to the north at a pole.
+ * and next to none to the north at a pole. `fine` times as many facets each way.
  */
-export function bodySphere(): SphereGeometry {
-  const sphere = new SphereGeometry(1, 64, 32);
+export function bodySphere(fine = 1): SphereGeometry {
+  const sphere = new SphereGeometry(1, 64 * fine, 32 * fine);
   const uv = sphere.getAttribute('uv');
   const tangents = new Float32Array(4 * uv.count);
   for (let k = 0; k < uv.count; k++) {
@@ -99,8 +102,11 @@ export function bodySphere(): SphereGeometry {
   return sphere;
 }
 
+/** How much finer the spheres of the sensors view are: a telescope looks closer, and a limb shouldn't show its corners. */
+const FINER = 4;
+
 /** One body's sphere. */
-interface BodyMesh {
+export interface BodyMesh {
   body: Body;
   mesh: Mesh<BufferGeometry, MeshLambertMaterial | MeshBasicMaterial>;
   /** A minor body, whose sphere takes a shape of its own when its disc is large enough (`minorBody.ts`). */
@@ -132,6 +138,10 @@ interface BodyMesh {
   clouds?: Mesh;
   /** Its bright rings, lit each frame (S16b-65); faint ones glow alike from every side. */
   litRings?: RingMesh;
+  /** Its rings, bright or faint. */
+  rings?: RingMesh;
+  /** W/m²/sr of a 1 in its glow's map, or of the Earth's lights (real units alone). */
+  emits: number;
   /** The strip its rings are drawn with, when made here (S16b-27). */
   ringStrip?: Texture;
 }
@@ -166,17 +176,26 @@ const bz = new Vector3();
  * (S8b-3, S8b-4): a generated world its own, in sizes that follow its disc (S16d-24 in
  * planning/sprint-16d.md); it is turned to its body-fixed frame at the map's time (S8b-5). The Sun is
  * unlit, and its map is requested at once.
+ *
+ * The sensors view has one of its own with `real` on (sprint 16e): the same spheres, maps and shaders, whose numbers are then light in real
+ * units, without what the map draws in for looks. Each world's own light is set by `sensor/sensorBodies.ts`, which draws them one at a time.
  */
 export class BodyLayer implements MapLayer {
   private readonly group = new Group();
-  private readonly geometry = bodySphere();
-  private readonly bodies: BodyMesh[];
+  private readonly geometry: SphereGeometry;
+  /** In `frame.order`. */
+  readonly bodies: BodyMesh[];
+  private readonly real: boolean;
   private readonly light = new PointLight(0xffffff, SUN_INTENSITY, 0, 0);
   private readonly sunIndex: number;
   /** A light per companion star, at body `index`, moving with it (S16b-4). */
-  private readonly fills: { index: number; light: PointLight }[] = [];
+  readonly fills: { index: number; light: PointLight }[] = [];
   /** The main star's light and the companions'. */
-  private readonly lights: PointLight[];
+  readonly lights: PointLight[];
+  /** In real units: where each body's own camera stands (`sensor/sensorBodies.ts`), by its index. */
+  eyes: readonly (Vec3 | undefined)[] = [];
+  /** In real units: the light that another world sheds on the one drawn. */
+  readonly shine = new PointLight(0x000000, 1, 0, 0);
   private readonly textures: BodyTextures;
   private readonly surfaces: SurfaceTextures;
   /** Settings → Graphics → Surface detail, as last drawn. */
@@ -199,7 +218,10 @@ export class BodyLayer implements MapLayer {
     system: BodySystem,
     textures: BodyTextures,
     surfaces: SurfaceTextures,
+    real = false,
   ) {
+    this.real = real;
+    this.geometry = bodySphere(real ? FINER : 1);
     this.scene = scene;
     this.system = system;
     this.textures = textures;
@@ -227,8 +249,8 @@ export class BodyLayer implements MapLayer {
         lightBody(
           material,
           {
-            ...bodyLight(body, !!texture || !!surface, makeup),
-            white: makeup ? eyeWhite(makeup) : null,
+            ...bodyLight(body, !!texture || !!surface, makeup, real),
+            white: makeup && !real ? eyeWhite(makeup) : null,
             twilight: twilight?.ground ?? null,
           },
           overhead,
@@ -253,8 +275,10 @@ export class BodyLayer implements MapLayer {
         cover: null,
         overhead,
         twilight,
+        emits: 0,
       };
     });
+    if (real) for (const b of this.bodies) this.darken(b);
     this.sunIndex = frame.indexOf[system.rootId] ?? 0;
     // A cooler star's light is warmer (S13-29); the Sun's is white.
     const star = system.bodies[system.rootId]?.star;
@@ -267,6 +291,7 @@ export class BodyLayer implements MapLayer {
       this.fills.push({ index: frame.indexOf[body.id]!, light });
     }
     this.lights = [this.light, ...this.fills.map((f) => f.light)];
+    if (real) this.group.add(this.shine);
     // The Sun is nearly always seen close up at some point, and its map is small (S8b-3).
     const sun = this.bodies[this.sunIndex];
     if (sun) this.requestTexture(sun, 'low');
@@ -279,7 +304,9 @@ export class BodyLayer implements MapLayer {
    */
   private requestTexture(b: BodyMesh, detail: SurfaceDetail): void {
     b.requested = true;
-    const { texture, mapColor, desaturate, night, clouds, plain } = bodyStyle(b.body).surface;
+    const { texture, mapColor, night, clouds, plain, ...style } = bodyStyle(b.body).surface;
+    // In real units a star's colour is its heat's: its map says only where it is brighter.
+    const desaturate = this.real && b.body.star ? 1 : style.desaturate;
     const m = b.mesh.material;
     if (texture) {
       this.textures.request(texture, (t: Texture) => {
@@ -287,6 +314,7 @@ export class BodyLayer implements MapLayer {
         // A borrowed map is greyed and tinted (S13-29); a body's own is drawn as it is.
         m.color = mapColor ? new Color().setRGB(...mapColor) : new Color(0xffffff);
         if (desaturate) desaturateMap(m, desaturate);
+        this.darken(b);
         m.needsUpdate = true;
       });
     } else if (b.body.class !== 'star' && !plain) {
@@ -294,7 +322,10 @@ export class BodyLayer implements MapLayer {
       else this.wearGeneric(b);
     }
     if (night && m instanceof MeshLambertMaterial) {
-      this.textures.request(night, (t) => addNightLights(m, t));
+      this.textures.request(night, (t) => {
+        addNightLights(m, t);
+        b.emits = CITY_LIGHTS;
+      });
     }
     if (clouds) {
       const shell = createCloudShell(this.geometry);
@@ -320,6 +351,7 @@ export class BodyLayer implements MapLayer {
         atmosphere,
         b.twilight?.limb ?? ANY_AIR,
         () => this.light.position,
+        this.real ? { rimOnDisc: !(b.surface && drawnAir(b.body)) } : undefined,
       );
       b.mesh.add(b.air);
     }
@@ -334,9 +366,17 @@ export class BodyLayer implements MapLayer {
 
   private atmosphereOf(b: BodyMesh) {
     if (b.surface && this.detail !== 'low' && drawnAir(b.body))
-      return limbStyle(b.body, b.sky, b.makeup);
+      return limbStyle(b.body, b.sky, b.makeup, this.real);
     return atmosphereStyle(b.body, this.detail === 'low' ? b.tint.generic : b.tint.own);
   }
+
+  /** In real units: its map as dark as its ground is (`groundShare`). Called when its colour was set anew. */
+  private darken(b: BodyMesh): void {
+    if (this.real && !b.body.star && !b.skin?.worn)
+      b.mesh.material.color.multiplyScalar(groundShare(b.body, this.ownsMap(b)));
+  }
+  private ownsMap = (b: BodyMesh): boolean =>
+    !!bodyStyle(b.body).surface.texture || (!!b.surface && this.detail !== 'low');
 
   private earthWind(put: (wind: Uint8Array<ArrayBuffer>) => void): void {
     requestEarthWind((wind) => void (this.disposed || put(wind)));
@@ -349,7 +389,10 @@ export class BodyLayer implements MapLayer {
     if (m instanceof MeshLambertMaterial)
       lightBody(
         m,
-        { ...bodyLight(b.body, false), twilight: b.twilight?.ground ?? null },
+        {
+          ...bodyLight(b.body, false, undefined, this.real),
+          twilight: b.twilight?.ground ?? null,
+        },
         b.overhead,
       );
     this.takeCloudsOff(b);
@@ -364,12 +407,16 @@ export class BodyLayer implements MapLayer {
       m.needsUpdate = true;
       this.surfaces.remove(b.skin);
       b.skin = null;
+      this.darken(b);
     }
     this.textures.request(genericTexture(generic), (t: Texture) => {
       if (b.skin) return;
       m.map = t;
       // Tinted by the material's colour; a generic map in colour by its near-white `mapColor`.
-      if (mapColor) m.color = new Color().setRGB(...mapColor);
+      if (mapColor) {
+        m.color = new Color().setRGB(...mapColor);
+        this.darken(b);
+      }
       m.needsUpdate = true;
     });
   }
@@ -381,8 +428,8 @@ export class BodyLayer implements MapLayer {
       lightBody(
         m,
         {
-          ...bodyLight(b.body, true, b.makeup),
-          white: eyeWhite(b.makeup!),
+          ...bodyLight(b.body, true, b.makeup, this.real),
+          white: this.real ? null : eyeWhite(b.makeup!),
           twilight: b.twilight?.ground ?? null,
         },
         b.overhead,
@@ -393,8 +440,13 @@ export class BodyLayer implements MapLayer {
       if (!m.map || !m.normalMap !== !normalMap) m.needsUpdate = true;
       m.map = map;
       m.normalMap = normalMap;
-      m.normalScale.setScalar(SLOPE_SCALE);
-      if (emissiveMap && !m.emissiveMap) addGlow(m, glowLook(input));
+      m.normalScale.setScalar(this.real ? 1 / SLOPE_CODE : SLOPE_SCALE);
+      if (emissiveMap && this.real) {
+        // As it is, whatever shines on it.
+        if (!m.emissiveMap) m.needsUpdate = true;
+        m.emissive = new Color(0xffffff);
+        b.emits = emissiveMap.userData['unit'] as number;
+      } else if (emissiveMap && !m.emissiveMap) addGlow(m, glowLook(input));
       else if (!emissiveMap && m.emissiveMap) removeGlow(m);
       m.emissiveMap = emissiveMap;
       m.color.set(0xffffff);
@@ -411,7 +463,8 @@ export class BodyLayer implements MapLayer {
     const skin = this.surfaces.add(
       input,
       ({ map, emissiveMap }, { clouds }) => {
-        shell.wear(map, emissiveMap, clouds!, glowLook(input));
+        // What lights clouds from below is a look: through so much air next to nothing would come.
+        shell.wear(map, this.real ? null : emissiveMap, clouds!, glowLook(input));
         setCover(b.overhead, map);
       },
       true,
@@ -464,7 +517,7 @@ export class BodyLayer implements MapLayer {
    * A body's aurorae this frame (sprint 16d's step 9b), made the first time they are to be seen. None on a small disc or one off the canvas,
    * nor with Surface detail on Low, for the slowest computers. On a generated world they go with its air, by `bareGround`.
    */
-  private showAurora(b: BodyMesh, frame: MapFrame, seen: boolean): void {
+  private showAurora(b: BodyMesh, eye: Vec3, seen: boolean): void {
     if (!seen) {
       if (b.aurora) b.aurora.group.visible = false;
       return;
@@ -476,12 +529,13 @@ export class BodyLayer implements MapLayer {
         new AuroraRings(aurora, {
           lux: daylight(this.system, b.body.id),
           twilight: b.twilight?.ground ?? null,
+          real: this.real,
         });
       if (b.aurora) b.mesh.add(b.aurora.group);
     }
     if (!b.aurora) return;
     const { mesh, body } = b;
-    const { x, y, z } = frame.camera.position;
+    const { x, y, z } = eye;
     back.copy(mesh.quaternion).invert();
     starHere.copy(this.light.position).sub(mesh.position).applyQuaternion(back).normalize();
     eyeHere.set(x, y, z).sub(mesh.position).applyQuaternion(back).divideScalar(body.radius);
@@ -497,12 +551,13 @@ export class BodyLayer implements MapLayer {
     if (own) {
       const mesh = createRingMesh(own.inner / radius, own.outer / radius);
       b.mesh.add(mesh);
-      b.litRings = mesh;
+      b.litRings = b.rings = mesh;
       this.textures.request(own.texture, (t) => showRingStrip(mesh, t));
       return;
     }
     const mesh = createRingMesh(rings.inner / radius, rings.outer / radius);
     b.mesh.add(mesh);
+    b.rings = mesh;
     if (rings.kind === 'bright') b.litRings = mesh;
     b.ringStrip = createRingStrip(id, rings);
     showRingStrip(mesh, b.ringStrip);
@@ -521,6 +576,7 @@ export class BodyLayer implements MapLayer {
       if (b.air) b.air.visible = true;
       if (!surface || mesh.material.map) continue;
       mesh.material.color.set(detail === 'low' ? tint.generic : tint.own);
+      this.darken(b);
     }
   }
 
@@ -574,14 +630,14 @@ export class BodyLayer implements MapLayer {
       }
       this.showAurora(
         b,
-        frame,
+        this.eyes[i] ?? frame.camera.position,
         2 * disc >= AURORA_PX &&
           surfaceDetail !== 'low' &&
           (clouds || !b.surface) &&
           inView(frame, i),
       );
       b.clouds?.rotation.set(0, cloudDrift(frame.t), 0);
-      if (b.litRings)
+      if (b.litRings && !this.real)
         lightRings(b.litRings, mesh, frame.camera.position, AMBIENT_INTENSITY, this.lights);
     }
   }

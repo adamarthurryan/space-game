@@ -1,5 +1,6 @@
 import {
   AdditiveBlending,
+  CustomBlending,
   Color,
   Mesh,
   ShaderMaterial,
@@ -7,6 +8,8 @@ import {
   type Camera,
   type Object3D,
   type SphereGeometry,
+  OneFactor,
+  OneMinusDstAlphaFactor,
 } from 'three';
 import type { AtmosphereStyle } from './bodyStyle';
 import { FILM, STARLIGHT } from './exposure';
@@ -51,12 +54,18 @@ uniform float uShell;
 varying vec3 vNormal;
 varying vec3 vViewPosition;
 ${CAUGHT}
+#ifdef REAL_UNITS
+uniform vec3 uStarlight;
+uniform float uRimOnDisc;
+float dimmed(const in float share) { return share; }
+#else
 ${FILM}
 // How bright a share of the noon's light looks, over the noon's: a limb is then about as bright as light scattered evenly makes it, and the glow is given as that looks.
 float dimmed(const in float share) {
   const float noon = ${(STARLIGHT / (4 * Math.PI)).toFixed(6)};
   return film(vec3(noon * share)).g / film(vec3(noon)).g;
 }
+#endif
 void main() {
   #include <logdepthbuf_fragment>
   vec3 d = normalize(vViewPosition);
@@ -68,7 +77,11 @@ void main() {
   float layer = 0.0;
   if (b < 1.0) {
     // On the disc: the haze, and the limb brightening into the glow.
-    glow = uHaze * dimmed(caught(up, uTall)) + uRim * pow(b, 12.0) * 0.6 * lit;
+    float edge = uRim * pow(b, 12.0) * 0.6 * lit;
+#ifdef REAL_UNITS
+    edge *= uRimOnDisc;
+#endif
+    glow = uHaze * dimmed(caught(up, uTall)) + edge;
   } else {
     float h = clamp((b - 1.0) / (uShell - 1.0), 0.0, 1.0);
     glow = uRim * pow(1.0 - h, uPower);
@@ -79,7 +92,12 @@ void main() {
     glow *= lit;
     layer *= lit;
   }
+#ifdef REAL_UNITS
+  // Light scattered evenly, once. It hides nothing: no alpha.
+  gl_FragColor = vec4(uStarlight * ${(1 / (4 * Math.PI)).toFixed(6)} * glow * mix(uColor, vec3(0.45, 0.55, 0.9), layer / max(glow, 1e-4)), 0.0);
+#else
   gl_FragColor = vec4(mix(uColor, vec3(0.45, 0.55, 0.9), layer / max(glow, 1e-4)), clamp(glow, 0.0, 1.0));
+#endif
 }
 `;
 
@@ -88,12 +106,17 @@ const bodyWorld = new Vector3();
 /**
  * The shell for a body of unit radius, itself `tall` of its air's scale heights. `sunWorld` gives the Sun's position in scene coordinates;
  * the Sun's direction and the body's centre and radius are set in view space before each draw.
+ *
+ * With `real` (sprint 16e) it gives back light in the units of `uStarlight`, its star's light there: what air so deep along the limb
+ * scatters evenly. `rimOnDisc` is then whether the limb's brightening is laid on the disc too: not where the ground has its
+ * own air (`airLight`).
  */
 export function createAtmosphereShell(
   geometry: SphereGeometry,
   style: AtmosphereStyle,
   tall: number,
   sunWorld: () => Vector3,
+  real?: { rimOnDisc: boolean },
 ): Mesh<SphereGeometry, ShaderMaterial> {
   const uniforms = {
     uColor: { value: new Color(style.color) },
@@ -106,18 +129,32 @@ export function createAtmosphereShell(
     uCenter: { value: new Vector3() },
     uRadius: { value: 1 },
     uShell: { value: style.scale },
+    ...(real && {
+      uStarlight: { value: new Color(0, 0, 0) },
+      uRimOnDisc: { value: real.rimOnDisc ? 1 : 0 },
+    }),
   };
   const material = new ShaderMaterial({
     vertexShader,
     fragmentShader,
     uniforms,
+    ...(real && { defines: { REAL_UNITS: 1 }, premultipliedAlpha: true }),
     transparent: true,
     blending: AdditiveBlending,
+    // A limb stands beside what hides the sky, and not before it: laid on the edge of the clouds' shell too, it would be a bright seam.
+    ...(real &&
+      !real.rimOnDisc && {
+        blending: CustomBlending,
+        blendSrc: OneMinusDstAlphaFactor,
+        blendDst: OneFactor,
+      }),
     depthWrite: false,
   });
   const mesh = new Mesh(geometry, material);
   mesh.name = 'atmosphere';
   mesh.scale.setScalar(style.scale);
+  // After the clouds, which say how much of it shows.
+  if (real) mesh.renderOrder = 0.5;
   mesh.onBeforeRender = (_r, _s, camera: Camera) => {
     setSunDir(mesh, camera, sunWorld(), uniforms.uSunDir.value);
     uniforms.uCenter.value.copy(bodyWorld).applyMatrix4(camera.matrixWorldInverse);
