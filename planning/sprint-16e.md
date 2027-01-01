@@ -59,7 +59,7 @@ The user's answers in the planning discussion. Once built, those marked with a n
 | --- | --- |
 | Where | A view of its own. The left sidebar stays, the map gives way to the picture, the right sidebar holds the telescope's controls (S16e-9) |
 | Ways in | A tab bar at the top, **M** for Map and **S** for Sensors; "View through telescope" on a body; a telescope button in the active ship's panel, to be judged when seen (S16e-10) |
-| Ship, telescope and target | **The Sensors view has a selected ship of its own,** apart from the map's active ship (★) and selection. A click on a ship in the left sidebar selects it there, and the right sidebar then lists that ship's telescopes, of which one is chosen: for now every ship has the whole list. A click on a body in the left sidebar makes it **the chosen telescope's target,** at once. A target belongs to a telescope on a ship, and is apart from the navigation target, which is where it starts. No "set as navigation target" button (S16e-11) |
+| Ship, telescope and target | **The Sensors view has a selected ship of its own,** apart from the map's active ship (★) and selection. A click on a ship in the left sidebar selects it there, and the right sidebar then lists that ship's telescopes, of which one is chosen: for now every ship has the whole list. A click on a body in the left sidebar makes it **that ship's sensor target,** at once. **Each ship has one sensor target, shared by all its telescopes and sensors:** changing ship changes the target to that ship's, and changing telescope doesn't. It is apart from the navigation target, which is where it starts. No "set as navigation target" button (S16e-11) |
 | The clock | Carries on at its rate. The timeline and time controls stay on screen (S16e-12) |
 | Telescopes | **A fixed list of named classes,** in `content/`: no custom sizes. Each records what it can do and what it needs (cold optics, its real field), for later costs and limits (S16e-13) |
 | Sensors | **The eye and the CCD are separate renderers,** to try both. Heat is a third sensor, on telescopes that are cold enough, and on a small close-range camera (S16e-14) |
@@ -276,14 +276,14 @@ export interface SensorsState {
   ship: ShipId | null;
   /** The telescope chosen on that ship. */
   telescope: string;
-  /** Where each telescope on each ship points, by ship and telescope: a new one starts at the ship's navigation target, else the body it orbits. */
-  targets: Readonly<Record<string, BodyId>>;
+  /** Each ship's one sensor target, shared by all its telescopes: it starts at the ship's navigation target, else the body it orbits. */
+  targets: Readonly<Record<ShipId, BodyId>>;
   sensor: SensorId; filter: FilterId;
   view: View;
   exposure: 'auto' | Exposure;
   stretch: 'auto' | Stretch;
 }
-/** The chosen telescope's target. */
+/** The selected ship's target. */
 export const targetOf: (state: SensorsState) => BodyId | null;
 ```
 
@@ -395,7 +395,7 @@ The grain is drawn afresh for every picture, as the clock never stops in play. W
   - Stretch: Auto, or black and white points and the curve; the histogram, with the saturation line;
   - Colour balance, for a colour picture: To the star, As counted, Each band on its own;
   - Facts: aperture, finest detail at the target, how the optics are kept cold, its real field.
-- **`layout/LeftSidebar.tsx` and its lists:** in the Sensors view a click on a ship selects it for that view, and a click on a body makes it the chosen telescope's target. One click each, and the row is marked. The map's active ship, selection, focus and camera are untouched, and the map's own clicks (select, double click to fly) are as they were.
+- **`layout/LeftSidebar.tsx` and its lists:** in the Sensors view a click on a ship selects it for that view, and a click on a body makes it that ship's sensor target. One click each, and the row is marked. The map's active ship, selection, focus and camera are untouched, and the map's own clicks (select, double click to fly) are as they were.
 - **Ways in:** "View through telescope" in a body's context menu (`contextItems.ts`) and its inspector; a telescope button in `ActiveShipPanel`.
 - **`map/SurfaceProgress.tsx`:** "Making maps: 5 of 14 worlds" and a thin bar, in a corner of the map and of the sensors view, gone when done. A `progressbar` for screen readers.
 - **`menu/SettingsPanel.tsx` and `store/settings.ts`:** Surface detail is Low or Medium (the default). A stored `generic` becomes `low`, and `standard` and `high` become `medium` (`sanitizeSettings`).
@@ -523,7 +523,7 @@ Each has the answer the plan assumes. The user may change any of them.
 
 Noted in the discussion, and not for this sprint:
 
-- **Telescopes as ship modules:** each ship owning particular telescopes, so that the right sidebar's list is that ship's own; the left sidebar there perhaps becoming a list of telescopes or sensors. The state already keeps a target for each telescope on each ship.
+- **Telescopes as ship modules:** each ship owning particular telescopes, so that the right sidebar's list is that ship's own; the left sidebar there perhaps becoming a list of telescopes or sensors.
 - **Costs and limits from the recorded data:** a sunshield's and a cooler's mass and power, which way it may point from the star, places too warm to work, time to cool down, coolant that runs out; the real field enforced.
 - **Exposures that take game time,** and pictures kept as observations (sprint 17).
 - **More bands** (step 15's study), and the sensors that aren't telescopes.
