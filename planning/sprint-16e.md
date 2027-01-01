@@ -22,7 +22,7 @@ This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-m
 - telescopes as ship parts, with mass, cost and limits on where they work. Their data is recorded here and not enforced;
 - pictures as saved observations, and exposures that take time to build up (sprint 17);
 - maps in more than three bands. A study only ([step 15](#steps));
-- glare from the star, background stars, ships as targets, smear from the carrier's own motion, charge spilling from saturated pixels, and a survey camera that takes the haze out;
+- glare from the star, background stars, ships as targets, smear from the ship's own motion, charge spilling from saturated pixels, and a survey camera that takes the haze out;
 - maps larger than 2,048 × 1,024, and closer views. A 4,096 map waits for the build step, where nobody waits for it.
 
 ## Settled before the sprint
@@ -59,7 +59,7 @@ The user's answers in the planning discussion. Once built, those marked with a n
 | --- | --- |
 | Where | A view of its own. The left sidebar stays, the map gives way to the picture, the right sidebar holds the telescope's controls (S16e-9) |
 | Ways in | A tab bar at the top, **M** for Map and **S** for Sensors; "View through telescope" on a body; a telescope button in the active ship's panel, to be judged when seen (S16e-10) |
-| Carrier and target | A ship carries the telescope. Clicking a ship in the left sidebar makes it the carrier; clicking a body points the telescope at it, at once. The telescope's target is apart from the navigation target, and starts as it. No "set as navigation target" button (S16e-11) |
+| Ship, telescope and target | **The Sensors view has a selected ship of its own,** apart from the map's active ship (★) and selection. A click on a ship in the left sidebar selects it there, and the right sidebar then lists that ship's telescopes, of which one is chosen: for now every ship has the whole list. A click on a body in the left sidebar makes it **the chosen telescope's target,** at once. A target belongs to a telescope on a ship, and is apart from the navigation target, which is where it starts. No "set as navigation target" button (S16e-11) |
 | The clock | Carries on at its rate. The timeline and time controls stay on screen (S16e-12) |
 | Telescopes | **A fixed list of named classes,** in `content/`: no custom sizes. Each records what it can do and what it needs (cold optics, its real field), for later costs and limits (S16e-13) |
 | Sensors | **The eye and the CCD are separate renderers,** to try both. Heat is a third sensor, on telescopes that are cold enough, and on a small close-range camera (S16e-14) |
@@ -272,13 +272,19 @@ export const eyepieceBrightness: (aperture: number, magnification: number) => nu
 
 ```ts
 export interface SensorsState {
-  carrier: ShipId | null;        // starts as the active ship
-  target: BodyId | null;         // starts as the carrier's navigation target, else the body it orbits
-  telescope: string; sensor: SensorId; filter: FilterId;
+  /** The view's own selected ship: starts as the active ship, and never changes it. */
+  ship: ShipId | null;
+  /** The telescope chosen on that ship. */
+  telescope: string;
+  /** Where each telescope on each ship points, by ship and telescope: a new one starts at the ship's navigation target, else the body it orbits. */
+  targets: Readonly<Record<string, BodyId>>;
+  sensor: SensorId; filter: FilterId;
   view: View;
   exposure: 'auto' | Exposure;
   stretch: 'auto' | Stretch;
 }
+/** The chosen telescope's target. */
+export const targetOf: (state: SensorsState) => BodyId | null;
 ```
 
 Not saved, as the selection is. Dropped on a load or a new game. `useView` gains `mainView: 'map' | 'sensors'`.
@@ -360,7 +366,7 @@ A renderer of its own (`SensorRenderer.ts`), hosted by `SensorScene.tsx`, with i
 
 Each frame, on a fixed grid (`SENSOR_GRID`, 1,024 pixels high, whatever the screen's density, so pictures and tests are the same everywhere):
 
-1. **Scene, in real units.** The bodies in the field are drawn from the carrier's place into a half-float target, as radiance per band: the target, its moons and whatever lies along the line of sight, so a planet in the way hides the target. Sunlight is true for each body's distance and star. Clouds, air, rings and aurorae are drawn by the map's materials with real units switched on and no film curve. A body under a pixel or so across is a point of the right brightness (`pointFlux`). Bodies are drawn far to near, each with its own depth range.
+1. **Scene, in real units.** The bodies in the field are drawn from the selected ship's place into a half-float target, as radiance per band: the target, its moons and whatever lies along the line of sight, so a planet in the way hides the target. Sunlight is true for each body's distance and star. Clouds, air, rings and aurorae are drawn by the map's materials with real units switched on and no film curve. A body under a pixel or so across is a point of the right brightness (`pointFlux`). Bodies are drawn far to near, each with its own depth range.
 2. **Smear.** If `smearPixels` is over half a pixel, the scene is drawn at up to 8 moments across the exposure and averaged.
 3. **Optics.** A blur of `blurPixels` for the band.
 4. **Sensor.**
@@ -383,13 +389,13 @@ The grain is drawn afresh for every picture, as the clock never stops in play. W
 - **`layout/AppShell.tsx`:** in the sensors view, `SensorView` takes the map's place and `SensorPanel` the inspector's. The left sidebar, the top bar and the timeline stay.
 - **`sensors/SensorView.tsx`:** hosts the scene; the wheel zooms, a drag pans, a double click recentres; the field's outline; the target's name, its distance and the finest detail in km; a legend in kelvin for heat.
 - **`sensors/SensorPanel.tsx`**, its words and rules in the pure `sensorText.ts`:
-  - Telescope (the list), Sensor (those it carries; others greyed, with the reason), Filter;
+  - Telescopes: the selected ship's, as a list to choose from (for now the whole of `TELESCOPES` on every ship). Then, for the chosen one: Sensor (those it carries; others greyed, with the reason), Filter;
   - Zoom, as the field's width and, for the eye, the magnification;
   - Integration: Auto, or a time (CCD and thermal);
   - Stretch: Auto, or black and white points and the curve; the histogram, with the saturation line;
   - Colour balance, for a colour picture: To the star, As counted, Each band on its own;
   - Facts: aperture, finest detail at the target, how the optics are kept cold, its real field.
-- **`layout/LeftSidebar.tsx` and its lists:** in the sensors view a click on a body sets the target, and a click on a ship the carrier. The map's selection, focus and camera are untouched.
+- **`layout/LeftSidebar.tsx` and its lists:** in the Sensors view a click on a ship selects it for that view, and a click on a body makes it the chosen telescope's target. One click each, and the row is marked. The map's active ship, selection, focus and camera are untouched, and the map's own clicks (select, double click to fly) are as they were.
 - **Ways in:** "View through telescope" in a body's context menu (`contextItems.ts`) and its inspector; a telescope button in `ActiveShipPanel`.
 - **`map/SurfaceProgress.tsx`:** "Making maps: 5 of 14 worlds" and a thin bar, in a corner of the map and of the sensors view, gone when done. A `progressbar` for screen readers.
 - **`menu/SettingsPanel.tsx` and `store/settings.ts`:** Surface detail is Low or Medium (the default). A stored `generic` becomes `low`, and `standard` and `high` become `medium` (`sanitizeSettings`).
@@ -507,18 +513,17 @@ If the sprint runs long, what goes first, in order: smear, the eye's loss of col
 
 Each has the answer the plan assumes. The user may change any of them.
 
-1. **Is the carrier the active ship (★)?** Not settled. Assumed: the carrier starts as the active ship, and clicking a ship in the Sensors view changes only the carrier, so the map's ★ is as it was left. The other way, which the user leaned towards when talking it over, is one active ship for both views, so that clicking a ship in the Sensors view changes ★ on the map too. Either way the telescope's target is its own, and later each sensor on each ship has its own.
-2. **The grain at a high warp.** Open, from the user. At a thousand times speed each frame is a new exposure of a world that has turned, so the grain boils. It could be redrawn only a few times a second, or be averaged.
-3. **The real Solar System in the Sensors view:** it works, with its photographs read as reflectance and one temperature per body. No work on its looks, as decided at sprint 16d.
-4. **Aurorae and the stored field axis.** If using it would move the aurorae on the map, they keep their present poles until the map is next worked on.
-5. **The thermal sensor on the 30 m class:** assumed yes, as the giant ground telescopes carry one.
-6. **The CCD's resolution** (S16e-21), to be looked at again at look 2.
+1. **The grain at a high warp.** Open, from the user. At a thousand times speed each frame is a new exposure of a world that has turned, so the grain boils. It could be redrawn only a few times a second, or be averaged.
+2. **The real Solar System in the Sensors view:** it works, with its photographs read as reflectance and one temperature per body. No work on its looks, as decided at sprint 16d.
+3. **Aurorae and the stored field axis.** If using it would move the aurorae on the map, they keep their present poles until the map is next worked on.
+4. **The thermal sensor on the 30 m class:** assumed yes, as the giant ground telescopes carry one.
+5. **The CCD's resolution** (S16e-21), to be looked at again at look 2.
 
 ## Later work
 
 Noted in the discussion, and not for this sprint:
 
-- **Telescopes as ship modules:** each ship owning particular telescopes, chosen among in the Sensors view; the left sidebar there perhaps becoming a list of telescopes or sensors.
+- **Telescopes as ship modules:** each ship owning particular telescopes, so that the right sidebar's list is that ship's own; the left sidebar there perhaps becoming a list of telescopes or sensors. The state already keeps a target for each telescope on each ship.
 - **Costs and limits from the recorded data:** a sunshield's and a cooler's mass and power, which way it may point from the star, places too warm to work, time to cool down, coolant that runs out; the real field enforced.
 - **Exposures that take game time,** and pictures kept as observations (sprint 17).
 - **More bands** (step 15's study), and the sensors that aren't telescopes.
