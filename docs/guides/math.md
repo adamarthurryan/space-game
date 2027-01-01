@@ -2,7 +2,7 @@
 
 `src/foundation/math/` is the bottom of the layer stack. It holds the general numerical tools every other layer uses: float64 vectors, units and constants, calendar and sim time, root finding, a seeded random number generator and a priority queue. Nothing here knows about orbits, bodies or ships. It imports nothing outside itself (only `time.ts` imports `units.ts`).
 
-This guide describes the code as it stands after milestone 1, sprint 5b. The rules behind it are in [architecture.md](../architecture.md); decisions are cited in the code as `S<sprint>-<n>` (S0-2 is decision 2 of `planning/archive/sprint-0.md`).
+This guide describes the code as it stands at the close of sprint 16d (milestone 2). The rules behind it are in [architecture.md](../architecture.md); decisions are cited in the code as `S<sprint>-<n>` (S0-2 is decision 2 of `planning/archive/sprint-0.md`).
 
 ## 1. Architecture
 
@@ -50,11 +50,12 @@ Sim time `t` is TDB seconds from the scenario epoch. The epoch is a TDB Julian d
 - `jdFromCalendar(d)` and `calendarFromJd(jd)`: Meeus's algorithm, with the Julian calendar before 1582-10-15, the Gregorian after, and astronomical year numbering (year 0 = 1 BC). `calendarFromJd` rounds to the millisecond so 12:00:00 doesn't print as 11:59:59.999.
 - `jdFromSimTime(epochJd, t)` and `simTimeFromJd(epochJd, jd)`. These are for display and for setting up epochs. The sim never round-trips `t` through a JD, which would cost precision (about 40 µs at JD 2.46 × 10⁶).
 - `centuriesSinceJ2000(jd)`: the `T` of JPL's tables.
+- `formatDate(d)` and `formatCountdown(s)`: a date, and a time until an event in its two leading units with the lower padded (`2 min 03 s`, `4 h 07 min`; S12-12). They are here and not in `ui/` because alarms and refusals below `app/` need them.
 
 ### `roots.ts`
 
 - `bisect(f, a, b, opts)` and `brent(f, a, b, opts)` return a `RootResult` (`x`, `fx`, `iterations`, `converged`). The bracket must change sign, or they throw. `xtol` defaults to 1e-12 and `maxIter` to 200. `brent` is Forsythe, Malcolm and Moler's `zeroin`.
-- `findFirstBracket(f, a, b, steps)` samples at equal steps and returns the first interval with a sign change, or `null`. Non-finite samples never form a bracket. Nothing calls it yet: the SOI entry search in `orbital/soi.ts` uses its own conservative stepping instead.
+- `findFirstBracket(f, a, b, steps)` samples at equal steps and returns the first interval with a sign change, or `null`. Non-finite samples never form a bracket. `planning/burn.ts` uses it to find the burn that gives an apsis. The SOI entry search in `orbital/soi.ts` uses its own conservative stepping instead.
 
 `orbital/kepler.ts` falls back to `brent` in the universal-variable solver, and `orbital/soi.ts` uses it to refine SOI entries.
 
@@ -63,10 +64,10 @@ Sim time `t` is TDB seconds from the scenario epoch. The epoch is a TDB Julian d
 An `Rng` is `{ path, a, b, c, d }`: an sfc32 state plus the path that names its stream (S0-6, S0-7).
 
 - `createRng(seed)`: `createRng(42)` and `createRng('42')` are the same stream.
-- `fork(rng, label)` gives the child stream `${path}/${label}`. It is seeded from the path alone, never from how many numbers the parent has drawn, so drawing more in one subsystem never changes another's stream. Labels must be non-empty and must not contain `/`.
+- `fork(rng, label)` gives the child stream `${path}/${label}`. It is seeded from the path alone, never from how many numbers the parent has drawn, so drawing more in one subsystem never changes another's stream. Labels must be non-empty and must not contain `/`. `forkTwice(rng, a, b)` and `forkThrice(rng, a, b, c)` give a fork of a fork without making the streams between, for code that forks often.
 - Draws (these advance the state in place): `nextUint32`, `next` ([0, 1)), `range(min, max)`, `int(min, maxInclusive)` (rejection sampling, no modulo bias), `chance(p)`, `pick(items)`, `shuffle(items)` (returns a copy), `normal(mean, sd)` (Box–Muller, one result per call).
 
-The stress scene (`scenarios/stressScenario.ts`, sprint 10) is its first user, through `fork(rng, 'stress')`. It is there for the fictional systems and scenario generation of later milestones too. When you add random generation, fork a stream per subsystem (`fork(rng, 'moons')`), and keep the `Rng` in the world if it must survive a save.
+Its users are the system generator (`systems/`), generated surfaces (`surface/`, from each world's saved `seed`), minor bodies' shapes (`system/shape.ts`), the stress scene (`scenarios/stressScenario.ts`), and ring strips and aurorae in `render/`. When you add random generation, fork a stream per subsystem (`fork(rng, 'moons')`), and keep the `Rng` in the world if it must survive a save.
 
 ### `pqueue.ts`
 

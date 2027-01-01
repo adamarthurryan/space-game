@@ -84,7 +84,7 @@ export const TELESCOPES: readonly Telescope[] = [
     range: [0.38 * UM, 14.9 * UM],
     sensors: ['ccd', 'thermal'],
     source:
-      "Cassini's wide-angle camera: 200 mm at f/3.5, 3.5° square, from 380 nm (NASA, Cassini Imaging Science Subsystem). One set of mirrors for light and heat, to 14.9 µm, as in THEMIS on Mars Odyssey (Christensen et al. 2004, Space Sci. Rev. 110, 85). Cooled to 100 K, as the infrared detector of L'Ralph on Lucy is (Levison et al. 2021, arXiv:2104.04575): that its optics are so cold too is our assumption.",
+      "Cassini's wide-angle camera: 200 mm at f/3.5, 3.5° square, from 380 nm (NASA, Cassini Imaging Science Subsystem). One set of mirrors for light and heat, to 14.9 µm, as in THEMIS on Mars Odyssey (Christensen et al. 2004, Space Sci. Rev. 110, 85). Cooled to 100 K, as the infrared detector of L'Ralph on Lucy is (Olkin et al. 2021, arXiv:2104.04575): that its optics are so cold too is our assumption.",
   },
   {
     id: 'refractor-100mm',
@@ -123,7 +123,7 @@ export const TELESCOPES: readonly Telescope[] = [
     range: [0.32 * UM, 2.5 * UM],
     sensors: ['eye', 'ccd'],
     source:
-      "Las Cumbres Observatory's 1 m telescopes, f/7.95, mirrors of aluminium under quartz, with the Sinistro camera, 26.6′ square (Las Cumbres Observatory, 1-meter specifications and Sinistro; Brown et al. 2013, arXiv:1305.2437). The range and the temperature are our estimates.",
+      "Las Cumbres Observatory's 1 m telescopes, f/7.95 by the 0.389″ that a pixel of 15 µm covers, mirrors of aluminium under quartz, with the Sinistro camera, 26.6′ square (Las Cumbres Observatory, 1-meter specifications and Sinistro; Brown et al. 2013, arXiv:1305.2437). The range and the temperature are our estimates.",
   },
   {
     id: 'hubble-class',
@@ -136,7 +136,7 @@ export const TELESCOPES: readonly Telescope[] = [
     range: [0.11 * UM, 3 * UM],
     sensors: ['eye', 'ccd'],
     source:
-      "Hubble: f/24, 0.11 to 3 µm, where its own heat sets the end (STScI, HST Primer); mirrors kept at 21 °C (NASA, Hubble's optics); the field of Wide Field Camera 3, 162″ square (STScI, WFC3 performance).",
+      "Hubble: f/24, 0.11 to 3 µm, where its own heat sets the end (STScI, HST Primer, an older edition: today's starts at 0.09); mirrors kept at 21 °C (NASA, Hubble's optics); the field of Wide Field Camera 3, 162″ square (STScI, WFC3 performance).",
   },
   {
     id: 'roman-class',
