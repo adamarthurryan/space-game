@@ -22,6 +22,7 @@ import {
 import type { SystemRecord } from '../../model/system/record';
 import type { JobDef, JobTable } from './jobProtocol';
 import { surfaceJob, windJob } from './surfaceJob';
+import { packedSurfaceJob, unpackJob } from './surfacePacking';
 import { surveyJob } from './surveyJob';
 
 const porkchop: JobDef<PorkchopSpec, PorkchopGrid, PorkchopGrid> = {
@@ -72,6 +73,8 @@ export const JOBS = {
   systemRows: systemRowsJob,
   systemRecord: systemRecordJob,
   surface: surfaceJob,
+  packedSurface: packedSurfaceJob,
+  unpackSurface: unpackJob,
   wind: windJob,
   survey: surveyJob,
 } satisfies JobTable;

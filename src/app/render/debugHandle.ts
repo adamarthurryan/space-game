@@ -46,6 +46,7 @@ import type { BodyTextures } from './bodyTextures';
 import type { SurfaceTextures } from './surfaceTextures';
 import { surfaceFeatures } from '../../model/surface/features';
 import { surfaceKey } from '../../model/surface/input';
+import { surfaceCacheState } from '../store/surfaceCache';
 import { surfacesState } from '../store/surfaces';
 import type { ApproachGhostLayer } from './layers/ApproachGhostLayer';
 
@@ -145,10 +146,11 @@ function createProbes() {
         groundShown: s.groundShown,
       };
     },
-    /** Every map kept, waiting and being made, and the textures on the GPU by level (sprint 16d). */
+    /** Every map kept, waiting and being made, how many were made and how many came from the disk (`cache`), and the textures on the GPU by level (sprint 16d). */
     surfaces() {
       return {
         ...surfacesState(),
+        cache: surfaceCacheState(),
         textures: sources.surfaces?.count() ?? null,
         cloudTextures: sources.surfaces?.count(true) ?? null,
         bytes: sources.surfaces?.bytes() ?? null,

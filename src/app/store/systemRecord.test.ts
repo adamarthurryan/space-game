@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   generatedParams,
   SANDBOX_EPOCH_JD,
@@ -12,6 +12,8 @@ import './porkchop'; // Its listener cancels every job on a load, as in the game
 import { memoryBackend } from './saveDb';
 import { setSaveBackend, useSaves } from './saves';
 import { useSettings } from './settings';
+import { setSurfaceDb } from './surfaceCache';
+import { memorySurfaceDb } from './surfaceDb';
 import { forgetRecord, keepRecord, systemRecord } from './systemRecord';
 import { useWorld } from './useWorld';
 
@@ -26,6 +28,8 @@ const ready = () =>
     return state.record;
   });
 
+// Without a disk, as Node has none, the cache would say so.
+beforeEach(() => setSurfaceDb(memorySurfaceDb()));
 afterEach(() => {
   open(SANDBOX_PARAMS);
   forgetRecord();
@@ -56,6 +60,36 @@ describe('the current system’s record (S16e-7)', () => {
     // Another load of the same system needs no run.
     open(generatedParams('Tavira'));
     expect(systemRecord()).toEqual({ status: 'ready', record });
+  });
+
+  it('a load reads it from the disk cache, and what is made or handed over is written there', async () => {
+    const db = memorySurfaceDb();
+    setSurfaceDb(db);
+    const spy = vi.spyOn(generate, 'generateSystem');
+    const stored = (seed: string) =>
+      vi.waitFor(async () => {
+        const r = await db.run(['records'], 'readonly', (t) => t.get('records', seed));
+        if (!r) throw new Error('not yet');
+        return r;
+      });
+    // Made after a load.
+    open(generatedParams('Tavira'));
+    const made = await ready();
+    expect(await stored('Tavira')).toEqual(made);
+    // Handed over by a new game.
+    const { world, record } = startScenario(generatedParams('Goka'));
+    keepRecord(record!);
+    useWorld.getState().replaceWorld(world, { seed: 0, params: generatedParams('Goka') });
+    expect(await stored('Goka')).toEqual(record);
+    // Another session: the worlds are made, as a load's are not, and no record with them.
+    for (const [seed, as] of [['Tavira', made] as const, ['Goka', record] as const]) {
+      const { world: again } = startScenario(generatedParams(seed));
+      forgetRecord();
+      spy.mockClear();
+      useWorld.getState().replaceWorld(again, { seed: 0, params: generatedParams(seed) });
+      expect(await ready()).toEqual(as);
+      expect(spy).not.toHaveBeenCalled();
+    }
   });
 
   it('gives the last system opened, when one is opened while another is being made', async () => {

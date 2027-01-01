@@ -12,6 +12,16 @@ export interface JobDef<A, P, R> {
   merge(args: A, parts: P[]): R;
 }
 
+/**
+ * A job whose chunks the browser finishes off the thread (packing, sprint 16e). A cancel or a pause still takes effect
+ * between chunks, and another job's chunks may run while one waits.
+ */
+export interface AsyncJobDef<A, P, R> {
+  chunks(args: A): number;
+  chunk(args: A, i: number): Promise<P>;
+  merge(args: A, parts: P[]): R;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a table of differently typed jobs
 export type JobTable = Record<string, JobDef<any, any, any>>;
 
@@ -83,7 +93,7 @@ export function createHandler(table: JobTable, post: Post): (msg: ToWorker) => v
             cancelled.delete(msg.id);
             return;
           }
-          const partial = def.chunk(msg.args, i);
+          const partial: unknown = await def.chunk(msg.args, i);
           post({ id: msg.id, chunk: i, total, partial }, transferables(partial));
         }
         post({ id: msg.id, done: true });

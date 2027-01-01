@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** under way: steps 1 to 6 of 16 are built (see [Build notes](#build-notes)). Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** under way: steps 1 to 7 of 16 are built (see [Build notes](#build-notes)). Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -44,7 +44,7 @@ The user's answers in the planning discussion. Once built, those marked with a n
 | First stage | **A disk cache, filled in the background** when a system is opened. The build step comes later and fills the same store (S16e-3) |
 | Indicator | On screen, saying that maps are being made and how far along (S16e-4) |
 | Largest size | 2,048 × 1,024 stays. **Surface detail becomes Low and Medium:** Low is what Generic was, Medium is what High was and is the default, and what Standard was is dropped. A High setting with a 4,096 × 2,048 map was considered and put off until systems are made ahead in a build step: made in the browser it would take some ten minutes and several hundred megabytes a system (S16e-5) |
-| Limit | **The last 10 systems opened.** All of it is cleared when the generator's or the maps' version changes (S16e-6) |
+| Limit | **The last 5 systems opened, with all their maps,** level 2 included. It was 10 until the user changed it on 1 January 2027, having seen what maps weigh ([16e-sizes.md](notes/16e-sizes.md)): 64 MB for an average system and 135 for the largest. All of it is cleared when the generator's or the maps' version changes (S16e-6) |
 
 **The record and the generator** (689, replacing 636's "the history log is not saved"; 685 built)
 
@@ -343,14 +343,16 @@ A database of its own in IndexedDB, beside the saves'.
 
 | Store | Key | Holds |
 | --- | --- | --- |
-| `systems` | seed | when last opened, bytes, the record as JSON, and the versions it was made by |
-| `maps` | `surfaceKey` (the hash of a world's input and `SURFACE_VERSION`, which exists), level, and `ground` or `clouds` | the seed, and each layer as bytes, packed |
+| `systems` | seed | when last opened, the versions it was made by, and the names of its maps with each one's bytes |
+| `records` | seed | the record |
+| `maps` | `surfaceKey` (the hash of a world's input and `SURFACE_VERSION`, which exists), level, and whether it is clouds | each layer as bytes, packed |
 
 - **Read-through:** `requestSurface` looks in memory, then on disk, then makes the map and writes it.
 - **Versions:** on opening the database, everything made by another `GENERATOR_VERSION` or `SURFACE_VERSION` is deleted.
-- **Limit:** opening an eleventh system deletes the least recently opened one's maps and record.
+- **Limit:** 5 systems (10 until 1 January 2027, S16e-6): opening a sixth deletes the least recently opened one's maps and record.
 - **Failures** (no IndexedDB, quota) are results, never throws: the game carries on making maps live, and says so once in the console.
-- **Packing** is chosen by step 6's measurements. A canvas can't be used to write PNG or WebP without care, as it multiplies colour by alpha and the maps' alpha is the water mask. The first candidate is the raw bytes, each row as its difference from the last, through the browser's `CompressionStream`, in the worker.
+- **Room for saves:** the saves share the browser's quota, so one that fails for lack of room deletes the cache and is tried once more.
+- **Packing** is as step 6 chose: each value less its left neighbour's, through the browser's `CompressionStream`, in the worker.
 
 ### The background fill (`surfaceFill.ts`)
 
@@ -419,7 +421,7 @@ The grain is drawn afresh for every picture, as the clock never stops in play. W
 | `src/model/surface/heat.ts` | In place of `glow.ts` |
 | `src/foundation/content/telescopes.ts` | Telescopes, sensors, filters |
 | `src/model/sensing/` | `light.ts`, `optics.ts`, `framing.ts`, `ccd.ts`, `stretch.ts`, `eye.ts`, `index.ts`, `CLAUDE.md` |
-| `src/app/store/systemRecord.ts`, `surfaceDb.ts`, `surfaceCache.ts`, `surfaceFill.ts`, `useSensors.ts` | |
+| `src/app/store/systemRecord.ts`, `surfaceDb.ts`, `surfaceCache.ts`, `surfacePacking.ts`, `idb.ts`, `surfaceFill.ts`, `useSensors.ts` | |
 | `src/app/render/sensor/` | `SensorRenderer.ts`, `SensorScene.tsx`, `sensorPasses.ts` (the shaders), `sensorBodies.ts`, `pointSource.ts` |
 | `src/app/ui/sensors/` | `SensorView.tsx`, `SensorPanel.tsx`, `Histogram.tsx`, `sensorText.ts` |
 | `src/app/ui/map/SurfaceProgress.tsx` | |
@@ -446,7 +448,7 @@ Each step ends with `npm test`, `npm run lint`, `npm run build` and `npm run for
 4. **The record.** Types moved, the accessor, `generatedHistory.ts` gone, the history view and the browser reading the record.
 5. **The three facts.** Rules sourced and written; analogues; fixture; versions; the inspector's World section shows them; `generator.md`.
 6. **Measure.** For six systems: the bytes of every layer at each level, raw and by each way of packing, the time to pack and unpack, and the time to fill a system with 1, 2 and 3 workers. Written up in `16e-sizes.md`. The packing and the worker count are chosen from it.
-7. **The disk cache.** Read-through, versions, the limit of 10, the record beside the maps.
+7. **The disk cache.** Read-through, versions, the limit of 5, the record beside the maps.
 8. **The background fill and its indicator.**
    - **Look 1, with the user:** a system opened twice; the indicator; the map unchanged; the sizes. A fair place to close the sprint and open another, if the rest looks too large.
 9. **`model/sensing/`,** with its tests. No drawing.
@@ -475,7 +477,7 @@ If the sprint runs long, what goes first, in order: smear, the eye's loss of col
 - `ccd`: electrons scale with area, time and the square of the pixel's angle; noise is the root of the count when photons rule; `autoExposure` lands the brightest pixel at `AUTO_FILL` of the well; `smearPixels` for a 10-hour day.
 - `stretch`: black and white points, both curves, the automatic one on a two-peaked histogram (a crescent and its night side); `balanceOf`: to the star, a white surface under a red dwarf and under the Sun both come out white, and lunar ground brownish; each band on its own, it comes out grey.
 - `eye`: `adapt` reaches 90% of a brighter level within 2 s and of a darker one within 15 s; it doesn't depend on the step's length; `response` is burnt out and black at the right ratios; colour is gone below the stated level; `adaptWhite` turns lunar ground nearly grey, as `eyeWhite` does, and a white surface under a red dwarf less red; `eyepieceBrightness` falls as the square of magnification and is level below the pupil's limit.
-- `surfaceCache` with a fake database: read-through, a miss on a changed version, the eleventh system evicts the first, a failing database falls back to making maps.
+- `surfaceCache` with a fake database: read-through, a miss on a changed version, the sixth system evicts the first, a failing database falls back to making maps.
 - `surfaceFill`: the order, what is skipped, progress, stopping on a new game.
 - `useSensors`: a body clicked sets the selected ship's target and no other ship's; changing telescope or sensor keeps the target; a sensor's filter, zoom, offset, integration and stretch come back after switching away and back, by sensor and by ship; a new target starts its zoom and offset again and keeps the rest.
 - `sensorText`: every control's words; a sensor the telescope lacks gives its reason.
@@ -498,7 +500,7 @@ If the sprint runs long, what goes first, in order: smear, the eye's loss of col
 
 - Opening a generated system a second time, after a reload, draws every world's own map with none made again.
 - While maps are being made, the indicator says so and how far along; the game can be played meanwhile.
-- The cache holds at most 10 systems, and a change of `GENERATOR_VERSION` or `SURFACE_VERSION` empties it.
+- The cache holds at most 5 systems (10 until 1 January 2027), and a change of `GENERATOR_VERSION` or `SURFACE_VERSION` empties it.
 - The map's pictures of generated worlds match those from before the sprint, pixel for pixel but for rounding.
 - Any code in `model/` or above can read a system's whole record, and a world's field strength and axis, its ocean's salt and whether it once melted are on the world and in the save.
 - In the Sensors view, for a ship and a body:
@@ -515,7 +517,7 @@ If the sprint runs long, what goes first, in order: smear, the eye's loss of col
 - **It is a large sprint.** Look 1 is placed where it can be closed with the cache done and the sensors view left for the next.
 - **Two renderers can drift apart.** The sensors view uses the map's materials through options, and `shaders.mjs` covers both.
 - **Half-float targets and textures** on software rendering and integrated graphics. Step 11 checks them first; the fallback is 8 bits on a logarithmic scale.
-- **Sizes.** If a system doesn't fit in some tens of megabytes, step 6 says so before the cache is built, and the limit of 10 or level 2 on disk is put to the user again.
+- **Sizes.** Systems took 15 to 135 MB, more than the "some tens of megabytes" planned for, so the limit was put to the user again before the cache was built: 5 systems in place of 10, with level 2 on disk.
 - **Memory with three workers** each holding a level 2 map's layers. Step 6 measures it.
 - **Keeping the map unchanged** while its stored heat and slopes change. Step 2's hashes are the guard.
 - **The field's scaling law** may not fit both rocky worlds and giants. If not, two laws, each with its source.
@@ -619,10 +621,26 @@ Noted in the discussion, and not for this sprint:
 ### Step 6: Measure
 
 - **Built:** `scripts/surfaces/sizes.mjs` with its page, its worker and `packing.mjs`; the results in [16e-sizes.md](notes/16e-sizes.md). Nothing in the game changed.
-- **Sizes: 15 to 135 MB a system, 64 on average, so 10 systems are some 640 MB.** That is more than "some tens of megabytes" for large systems, so **the limit of 10, or level 2 on disk, is the user's to settle.** Recommended: keep both.
+- **Sizes: 15 to 135 MB a system, 64 on average, so 10 systems are some 640 MB.** That is more than "some tens of megabytes" for large systems, so the limit of 10, or level 2 on disk, was the user's to settle. Recommended: keep both. **The user's answer, the same day: 5 systems, with all their maps.**
 - **Packing chosen:** each value less its left neighbour's, channels apart, through `deflate-raw`; red and blue less green first; two-byte numbers differenced whole and split into high and low bytes. The row above, which the plan suggested, is worse. A map from the disk unpacks in 0.17 s at level 2.
 - **Workers:** the plan's `min(3, hardwareConcurrency − 2)`, at least 1. A system fills in 30 to 142 s with one, 18 to 74 with two and 14 to 50 with three, with nothing else running. With three the page's memory peaks at 1.1 to 1.3 GB in most systems.
 - **Time limit proposed** for a whole system: seed-75 in 75 s with 2 workers on this machine. `continental` still fails its 5 s (6.1), and the system browser's rows their 5 ms (5.4, and 5.3 before the sprint).
 - **For step 7:** pack and unpack in the worker. `packing.mjs` is the reference, with the loops made by `new Function`, which the game shouldn't copy. The saves share the origin's quota: if one fails for lack of room, drop the cached maps and try again.
 - **For step 8:** each level of a world works out its weather and features afresh once other worlds have gone between, some seconds in systems with many skies. The map's frame rate during a fill wasn't measured.
 - **Smoke:** step 5's commit, whole: 18 files passed in 342 s.
+
+### Step 7: The disk cache
+
+- **The limit is 5 systems, with all their maps.** The user changed it from 10 on 1 January 2027, after step 6's sizes. Opening a sixth deletes the one opened longest ago.
+- **Built:** `surfaceCache.ts` (the rules), `surfaceDb.ts` (the database, `space-game-surfaces`, and one in memory for tests), `surfacePacking.ts` (the jobs `packedSurface` and `unpackSurface`), `idb.ts` (shared with the saves), `test/smoke/cache.mjs` (84 s alone). `surfaces()` on the debug handle counts maps made, read and written. Nothing that draws the map changed, and no map's pixels.
+- **The record** has a store of its own, `records`, as an object and not as JSON, so that a system's small entry can be rewritten with each map without it. `obtain` reads and writes it, and a new game's is written when its world is opened. Its key is the seed; the entry and the record both hold the generator's version.
+- **A system's entry lists its maps' names and bytes.** Every write is one transaction with that entry, so nothing can be left behind without an owner. Step 8 can read there what the disk has, and its sum is the system's size.
+- **Packing** is step 6's, with plain loops, and comes back exact: every layer type, and the maps of every hand-made test world at 1,024 px with their clouds (once, by hand). **A map is packed before it is shown,** as its pixels are handed over and not copied: some 0.5 s more for a largest map on this machine, the first time only.
+- **When it can't be used:** maps are made live and the console says so once, from when a generated world is open. Tested: no IndexedDB, a database that refuses, one that never answers (10 s, then the cache is off until the page is reloaded), no more room (what is there is still read), a browser that can't pack. A map that can't be read or unpacked is deleted and made again. `deflate-raw` has no checksum, so damage that leaves the size right would show; the browser's own checks are relied on for that.
+- **Two tabs:** one map is written once. A system that another tab let go isn't brought back by the one that still has it open, which then makes its maps live. A tab gives way at once to a newer version of the database and goes on without; a newer tab doesn't wait for one that holds on.
+- **Versions** are checked whenever the world changes, so also when the page loads, with the sandbox open.
+- **A save from another generator** isn't cached: its seed may already stand for another system.
+- **Saves:** one refused for lack of room empties the cache, and is tried once more; so do autosaves and imports. Nothing more is written for the open system until it is opened again. Tried by hand on a real full disk (Chrome on 300 MB, a quota of 189 MB, filled until it refused): the save went through in 29 ms and the room was free at once. `cache.mjs` makes up the refusal, as the quota set by Chrome's tools isn't applied to IndexedDB. The saves' own errors now give the browser's reason; before, a failed request could hide it.
+- **Left open:** the browser may clear a site's whole storage when the disk runs low, saves with it. `navigator.storage.persist()` would guard against that; it was so before this step, and isn't used.
+- **For step 8:** `packedSurface` gives the pixels too, which the fill doesn't need. `cachedSurface` counts a map as made or read. Where `state().writes` is false there is nothing to fill. The pool must take `unpackSurface` as well.
+- **Smoke:** whole, after the last change of code: 19 files passed in 357 s. The map's guard, not recorded anew, gives the lines it gave after step 3.

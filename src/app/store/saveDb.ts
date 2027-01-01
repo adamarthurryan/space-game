@@ -8,6 +8,7 @@
 
 import type { SaveFile } from '../../gameplay/game/save';
 import type { ScenarioParams } from '../../generation/scenarios/scenario';
+import { complete, done } from './idb';
 
 /** A save list entry (S10-13). */
 export interface SaveMeta {
@@ -36,23 +37,6 @@ export interface SaveBackend {
 
 const META = 'meta';
 const FILES = 'files';
-
-/** A request's result as a promise. */
-function done<T>(req: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
-  });
-}
-
-/** A transaction's completion as a promise. */
-function complete(tx: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error('IndexedDB transaction failed'));
-    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
-  });
-}
 
 /** The backend over IndexedDB (S10-13); the database is opened on first use. */
 export function indexedDbBackend(name = 'space-game'): SaveBackend {

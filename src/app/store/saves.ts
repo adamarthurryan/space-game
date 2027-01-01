@@ -27,7 +27,9 @@ import {
 import { isAlive } from '../../model/sim/stack';
 import type { World } from '../../model/sim/world';
 import type { SystemRecord } from '../../model/system/record';
+import { isFull } from './idb';
 import { indexedDbBackend, type SaveBackend, type SaveMeta } from './saveDb';
+import { dropCachedMaps } from './surfaceCache';
 import { keepRecord } from './systemRecord';
 import { useView } from './useView';
 import { useWorld } from './useWorld';
@@ -174,7 +176,14 @@ export const useSaves = create<SavesState>()((set, get) => {
   };
   /** Writes a file under a slot and refreshes the list. */
   const write = async (meta: SaveMeta, file: SaveFile): Promise<void> => {
-    await db().put(meta, file);
+    try {
+      await db().put(meta, file);
+    } catch (e) {
+      if (!isFull(e)) throw e;
+      // The cached maps share the browser's room with the saves, and can be made again (sprint 16e).
+      await dropCachedMaps();
+      await db().put(meta, file);
+    }
     set({ error: null });
     await get().refresh();
   };

@@ -199,7 +199,7 @@ Added at sprint 16d's closing look, and planned with the user on 1 January 2027:
 
 - **Real units:** maps hold temperature and melt, not glow; a browser test ties each shader to its TypeScript twin. The map's look doesn't change.
 - **The record:** its types move down to `model/`, with one accessor. The generator learns a field's strength and axis, an ocean's salt, and whether a world once melted.
-- **The cache:** maps and record in IndexedDB, for the last 10 systems; a background fill with a progress indicator.
+- **The cache:** maps and record in IndexedDB, for the last 5 systems (10 until 1 January 2027, when their size was known); a background fill with a progress indicator.
 - **The sensors view** (S): a fixed list of telescopes, the eye with its adaptation, a CCD with integration time, stretch and a histogram, three filters, a thermal sensor, zoom and pan.
 
 **Moved out of the outline:** the fixed set of systems and a build step that makes them ahead (next, filling the same cache); dust by physics (a sprint of its own); radar, height and the other sensors (sprints 19 to 21); telescopes as ship parts with costs and limits.

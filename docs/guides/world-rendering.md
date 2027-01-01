@@ -1,6 +1,6 @@
 # How a world is drawn: a guide
 
-> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** sprint 16e's step 3: heat in place of glow, slopes written down true, and Surface detail Low and Medium (`SURFACE_VERSION` 22).
+> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** sprint 16e's step 7: maps kept on disk.
 
 This guide follows a generated world from its saved facts to the screen. It is the companion of [generator.md](generator.md), which ends where this one begins: at a body's `WorldFacts`. It covers two layers of work: working out what the world is like, place by place (`src/model/surface/`), and drawing it (`src/app/store/` for the jobs, `src/app/render/` for the materials). Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#celestial-bodies), [features.md](../features.md), [decisions.md](../decisions.md) or the folders' own `CLAUDE.md` files, those win, and this guide should be fixed.
 
@@ -45,7 +45,7 @@ Two short code guides stay beside it: [surface.md](surface.md) for the surface l
 
 The generator says that a world is, for instance, volcanic, 310 K, with 41% of its ground under lava, three dated basins and 0.4 bar of air. It doesn't say where anything is. The surface layer places it all from the world's own `seed`, and gives physical values at every place: height, material, wear, temperature. A painter then turns those into pictures for an eye, and the renderer lights the pictures live.
 
-Nothing made here is saved. The maps are made again from the facts, in a web worker, when a world is seen close enough.
+Nothing made here is in a save. The maps are made from the facts, in a web worker, when a world is seen close enough, and kept on disk for the last five systems opened ([section 14](#14-sizes-worker-memory)). What is kept there can always be made again.
 
 ## 2. Principles
 
@@ -95,6 +95,7 @@ flowchart TD
 | Painting, slopes, heat, clouds, wind | `model/surface/` | the same job |
 | The job and its chunks | `app/store/surfaceJob.ts` | worker |
 | Order, keeping and cancelling of maps | `app/store/surfaces.ts`, `jobs.ts` | main thread |
+| The disk cache | `app/store/surfaceCache.ts`, `surfaceDb.ts` | main thread; packing and unpacking (`surfacePacking.ts`) in the worker |
 | Which size a world wants; textures | `app/render/surfaceTextures.ts` | main thread, each frame |
 | What each body wears | `app/render/layers/BodyLayer.ts`, `bodyStyle.ts` | main thread |
 | Light, air, clouds, aurorae, rings | the materials in `app/render/` | graphics card |
@@ -354,12 +355,19 @@ sequenceDiagram
   participant B as BodyLayer (each frame)
   participant T as SurfaceTextures
   participant S as store/surfaces.ts
+  participant C as store/surfaceCache.ts
   participant W as worker
   B->>T: see(skin, disc size)
   T->>S: request(input, next level)
-  S->>W: surface job, lowest level first, then largest disc
-  W-->>W: layers in chunks, then painting, slopes, heat, wind
-  W->>S: finished pixels
+  S->>C: lowest level first, then largest disc
+  alt on disk
+    C->>W: unpackSurface job
+  else
+    C->>W: packedSurface job
+    W-->>W: layers in chunks, then painting, slopes, heat, wind, then packing
+  end
+  W->>C: finished pixels, and packed ones to write
+  C->>S: finished pixels
   S->>T: onReady
   T->>B: textures on the sphere, old ones freed
 ```
@@ -369,7 +377,8 @@ sequenceDiagram
 - **Order.** A map of a lower level pauses one of a higher, so a world's first picture never waits for another's sharpest. The paused one goes on after.
 - **Cancelling.** A map waiting for a body that has left the view is dropped, and so is one being made when another world asks. A new system or a load drops everything.
 - **Failure** is logged once and not tried again; the body keeps what it wears.
-- **Kept pixels.** All maps, but only two of level 2 for ground and two for clouds. At most two worlds *wear* level 2 of each kind.
+- **On disk** (sprint 16e): a map that isn't in memory is read from IndexedDB, and only made if it isn't there. Unpacking the largest takes about 0.2 s, where making it takes 1 to 6; packing adds about 0.5 s to the making. Each value is written less its left neighbour's, through the browser's `deflate-raw`, and every layer comes back exactly. The last 5 systems opened are kept, some 64 MB each when all their maps are there ([16e-sizes.md](../../planning/notes/16e-sizes.md)), and a new `GENERATOR_VERSION` or `SURFACE_VERSION` empties it all. **Without a working disk, or room on it, maps are made live,** and the console says so once. A save that finds no room takes the cache's.
+- **Kept pixels.** In memory, all maps, but only two of level 2 for ground and two for clouds. At most two worlds *wear* level 2 of each kind.
 - **Memory.** A level 2 ground with slopes is 17 MB on the graphics card with its smaller copies (mipmaps), and 11 more with a glow. Its heat is on the card only while its glow is drawn from it. In the computer's memory it is 16 MB, and 6 more where any of it is molten. Measured: 17 to 21 MB for a world close up, about 4 MB more for each further world visited. The worker keeps two worlds' workings, at most about 70 MB.
 
 ## 15. Which body wears what

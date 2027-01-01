@@ -1,7 +1,7 @@
 /**
  * The maps of generated worlds (S16d-6 and S16d-23 to S16d-25 in planning/sprint-16d.md): asked for by the
- * map renderer, made one at a time by the surfaces' own worker, and kept in memory until the system
- * changes. Holds pixels, not three.js objects.
+ * map renderer, read from the disk (`surfaceCache.ts`, sprint 16e) or made one at a time by the surfaces' own worker, and
+ * kept in memory until the system changes. Holds pixels, not three.js objects.
  *
  * **Order.** The least level first, then the largest disc. A request says how large its body's disc is
  * whenever it is asked, and one whose body has left the view is dropped, not made. A map being made is
@@ -12,6 +12,7 @@
 import { surfaceKey, type SurfaceInput } from '../../model/surface/input';
 import { EARTH_WEATHER } from '../../model/surface/weather';
 import { surfaceRunner } from './jobs';
+import { cachedSurface, mapName } from './surfaceCache';
 import { surfaceSpec, type SurfaceArgs, type SurfaceLevel, type SurfacePixels } from './surfaceJob';
 import { onWorldReplaced } from './useWorld';
 
@@ -143,7 +144,7 @@ export function createSurfaceStore(make: MakeMap) {
   function request(input: SurfaceInput, level: SurfaceLevel, r: SurfaceRequest): () => void {
     const key = surfaceKey(input);
     const clouds = r.clouds ?? false;
-    const id = `${key}:${level}${clouds ? ':clouds' : ''}`;
+    const id = mapName(key, level, clouds);
     const map = kept.get(id);
     if (map) {
       // The last asked for goes last, and stays longest.
@@ -200,9 +201,7 @@ export function createSurfaceStore(make: MakeMap) {
   return { request, dropAll, state };
 }
 
-const store = createSurfaceStore((args, signal) =>
-  surfaceRunner.runJob('surface', args, { signal, priority: -args.level }),
-);
+const store = createSurfaceStore(cachedSurface);
 
 /** S16d-23: asks for a generated world's map from its own worker. */
 export const requestSurface = store.request;

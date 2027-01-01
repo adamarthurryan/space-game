@@ -2,7 +2,7 @@
 
 Measured on 1 January 2027 with `node scripts/surfaces/sizes.mjs` (`--help`), at the code of step 5: the game's own map job, built as the game is, in workers in Chrome 159. The machine has 4 cores (a 2.1 GHz Xeon, in a virtual machine), 15 GB, and no graphics card. Nothing else ran, and the page drew nothing. MB is 10⁶ bytes.
 
-**For the user to decide: a system is 15 to 135 MB, 64 on average, so the last 10 are some 640 MB.** See [The limit](#the-limit).
+**A system is 15 to 135 MB, 64 on average, so the last 10 would be some 640 MB. The user decided on 1 January 2027, having seen this: the last 5 systems, with all their maps** (B under [The limit](#the-limit)), some 320 MB.
 
 **Chosen:** each pixel less its left neighbour, channels apart, through `deflate-raw`; the plan's rule for the number of workers, `min(3, hardwareConcurrency − 2)` and at least 1.
 
@@ -99,7 +99,7 @@ Level 2 kept, on average: 64 MB a system, **some 640 MB for 10**; if all 10 were
 | B. 5 systems | 320 MB | The sixth last opened is made again: half a minute to a minute |
 | C. Level 2 not kept | 140 MB | 1 to 6 s of a less sharp map at each close look, in every session |
 
-**Recommended: A.** Browsers allow far more: Chrome and Safari 60% of the disk, Firefox the smaller of 10% of the disk and 10 GiB ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)). The cache can always be made again, and C would lose what it is for. If the size is a worry, B is the better cut.
+**Chosen by the user: B.** Recommended had been A. Browsers allow far more: Chrome and Safari 60% of the disk, Firefox the smaller of 10% of the disk and 10 GiB ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)). The cache can always be made again, and C would lose what it is for. If the size is a worry, B is the better cut.
 
 **For step 7, whichever it is:** the saves are in the same origin and share its quota. A save that fails for lack of room should drop the cached maps and try again.
 

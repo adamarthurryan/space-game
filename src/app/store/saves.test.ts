@@ -21,6 +21,8 @@ import {
   startAutosaveTimer,
   useSaves,
 } from './saves';
+import { setSurfaceDb } from './surfaceCache';
+import { memorySurfaceDb } from './surfaceDb';
 import { reportCameraPose, useView } from './useView';
 import { useWorld } from './useWorld';
 import { usePorkchop } from './porkchop';
@@ -361,6 +363,50 @@ describe('delete, export and import (test 10)', () => {
     expect(importName('Mars run.space-save.json')).toBe('Mars run');
     expect(importName('thing.JSON')).toBe('thing');
     expect(importName(undefined)).toBe('Imported save');
+  });
+});
+
+describe('no room for a save (sprint 16e)', () => {
+  const full = () => new DOMException('no room', 'QuotaExceededError');
+  /** Says no to so many saves, and notes what was done in turn. */
+  const setUp = (times: number, e = full()) => {
+    const log: string[] = [];
+    const put = backend.put.bind(backend);
+    backend.put = (...a) => {
+      log.push('put');
+      return times-- > 0 ? Promise.reject(e) : put(...a);
+    };
+    const db = memorySurfaceDb();
+    vi.spyOn(db, 'run').mockImplementation(async () => void log.push('drop'));
+    setSurfaceDb(db);
+    return { log };
+  };
+  afterEach(() => setSurfaceDb(null));
+
+  it('the cached maps give way, and the save is tried once more', async () => {
+    const { log } = setUp(1);
+    const r = await saves().saveAs('X');
+    expect(r.ok).toBe(true);
+    expect(log).toEqual(['put', 'drop', 'put']);
+    expect(saves().error).toBeNull();
+    expect(saves().list.map((m) => m.name)).toEqual(['X']);
+  });
+
+  it('an autosave too', async () => {
+    const { log } = setUp(1);
+    change();
+    await saves().autosave();
+    expect(log).toEqual(['put', 'drop', 'put']);
+    expect(saves().error).toBeNull();
+  });
+
+  it('it fails as before when that isn’t enough, or the reason is another', async () => {
+    const { log } = setUp(2);
+    expect((await saves().saveAs('X')).ok).toBe(false);
+    expect(log).toEqual(['put', 'drop', 'put']);
+    const other = setUp(1, new DOMException('broken', 'UnknownError'));
+    expect((await saves().saveAs('X')).ok).toBe(false);
+    expect(other.log).toEqual(['put']);
   });
 });
 
