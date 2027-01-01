@@ -12,10 +12,10 @@
 import { create } from 'zustand';
 import type { ActionResult } from '../../gameplay/game/actions';
 import {
+  canLoad,
   decodeSaveJson,
   encodeSaveJson,
   fromSave,
-  SAVE_VERSION,
   toSave,
   type SaveFile,
 } from '../../gameplay/game/save';
@@ -360,5 +360,5 @@ export function startAutosaveTimer(ms = AUTOSAVE_INTERVAL_MS): () => void {
   return () => clearInterval(id);
 }
 
-/** Whether a save list entry can be loaded: saved by this version of the game (S10-7). */
-export const loadable = (m: SaveMeta): boolean => m.version === SAVE_VERSION;
+/** Whether a save list entry can be loaded: saved by this version of the game (S10-7), or one with a migration (S16e-8). */
+export const loadable = (m: SaveMeta): boolean => canLoad(m.version);

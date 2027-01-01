@@ -231,6 +231,11 @@ export interface WorldFacts {
   };
   ocean: OceanState;
   /**
+   * Salts dissolved in the `ocean`, kg per kg of water (S16e-8 in planning/sprint-16e.md): the Earth's
+   * sea holds 0.036. Always with an ocean, absent without one.
+   */
+  salt?: number;
+  /**
    * Water on the surface today, liquid or frozen (S16d-11): always with an `ocean` that is `surface`
    * or `small-seas`; else ice on a rocky world's ground, under `ice.global` or too thin for that. Absent with none, and on an icy body, which is ice itself.
    */
@@ -253,6 +258,16 @@ export interface WorldFacts {
   /** Volcanoes active today. */
   volcanic: boolean;
   /**
+   * Its magnetic field (S16e-8): with the trait `magnetic-field`, and on every world under hydrogen,
+   * which has no traits of its inside. Null without one.
+   */
+  field: MagneticField | null;
+  /**
+   * Whether it was once molten all over (S16e-8): null on one that never was, and under hydrogen, where
+   * nothing is known of the ground.
+   */
+  onceMolten: OnceMolten | null;
+  /**
    * Surface life today, how far it has come (S16c-34); life under ice is hidden and recorded only in
    * the summary (S15-27).
    */
@@ -270,10 +285,7 @@ export interface WorldFacts {
   ongoing: OngoingProcess[];
 }
 
-/**
- * A working magnetic field, of a world with the trait `magnetic-field` (S16e-8 in planning/sprint-16e.md).
- * Sprint 16e's step 5 works it out and puts it on `WorldFacts` as `field`, null without one; nothing fills it yet.
- */
+/** A working magnetic field (`WorldFacts.field`, S16e-8 in planning/sprint-16e.md). */
 export interface MagneticField {
   /** At the surface, on the magnetic equator, tesla. */
   strength: number;
@@ -282,12 +294,12 @@ export interface MagneticField {
   longitude: number;
 }
 
-/**
- * That a world was once molten all over, a magma ocean (S16e-8). For `WorldFacts.onceMolten`, null on one that
- * never was, from sprint 16e's step 5 on.
- */
+/** That a world was once molten all over, a magma ocean (`WorldFacts.onceMolten`, S16e-8). */
 export interface OnceMolten {
-  /** When it had set, years after the cloud's collapse. */
+  /**
+   * When its surface last set, years after the cloud's collapse: the star's age on a world molten today.
+   * Melt may have lasted far longer under a crust.
+   */
   until: number;
 }
 
@@ -1019,6 +1031,7 @@ function worldProblems(name: string, b: Body): string[] {
   }
   errors.push(...oceanProblems(name, w));
   errors.push(...waterProblems(name, w));
+  errors.push(...insideProblems(name, w));
   errors.push(...crateringProblems(name, w, b.radius));
   errors.push(...listProblems(name, 'trait', w.traits, WORLD_TRAITS));
   errors.push(...listProblems(name, 'process', w.ongoing, ONGOING_PROCESSES));
@@ -1026,6 +1039,46 @@ function worldProblems(name: string, b: Body): string[] {
     const held = group.filter((t) => w.traits?.includes(t));
     if (held.length > 1) errors.push(`${name}: traits ${held.join(' and ')} exclude each other`);
   }
+  return errors;
+}
+
+/** Water holds no more salt than this, kg per kg: table salt's 0.36, near enough, at any temperature. */
+export const SALT_MOST = 0.36;
+
+/**
+ * What is wrong with a world's `salt`, `field` and `onceMolten` (S16e-8): salt without an ocean, an
+ * ocean without salt, a field on a world whose traits say it has none, or none where they or a hydrogen
+ * envelope say it has one, and numbers out of range.
+ */
+function insideProblems(
+  name: string,
+  { salt, ocean, field, onceMolten, surface, traits }: WorldFacts,
+): string[] {
+  const errors: string[] = [];
+  if ((salt !== undefined) !== (ocean !== 'none')) {
+    errors.push(`${name}: an ocean that is ${ocean} with a salt of ${salt}`);
+  }
+  if (salt !== undefined && !(salt >= 0 && salt <= SALT_MOST)) {
+    errors.push(`${name}: salt must be in [0, ${SALT_MOST}], got ${salt}`);
+  }
+  const envelope = surface === 'gaseous' || surface === 'hycean';
+  const has = envelope || (traits?.includes('magnetic-field') ?? false);
+  if (!!field !== has) {
+    errors.push(`${name}: ${field ? 'a field, but no' : 'no field, but a'} dynamo`);
+  }
+  if (field) {
+    const { strength, tilt, longitude } = field;
+    if (!(strength > 0 && Number.isFinite(strength))) {
+      errors.push(`${name}: field strength must be positive and finite, got ${strength}`);
+    }
+    if (!(tilt >= 0 && tilt <= Math.PI && Math.abs(longitude) <= Math.PI)) {
+      errors.push(`${name}: a magnetic pole out of range, tilt ${tilt}, longitude ${longitude}`);
+    }
+  }
+  if (onceMolten && !(onceMolten.until > 0 && Number.isFinite(onceMolten.until))) {
+    errors.push(`${name}: molten until must be positive and finite, got ${onceMolten.until}`);
+  }
+  if (onceMolten && envelope) errors.push(`${name}: once molten, but has no known ground`);
   return errors;
 }
 

@@ -19,6 +19,8 @@
  * - **Ocean:** at the surface (liquid water deep enough to cover it), small seas (liquid water that
  *   isn't: step 16b of sprint 16c), under ice (S15-23), or under
  *   hydrogen (Hycean, S15-18).
+ * - **Salt** (S16e-8, `salt.ts`), of any ocean. Its magnetic field and whether it was once molten are left
+ *   null, for the conversion and `evolutionStage`.
  * - **Water** (S16d-11): the depth and cover of what lies on the ground, liquid or frozen, as the
  *   albedo reads them (`COVER_FULL_DEPTH`), a rocky body's ice too thin to be global with it. **Dried
  *   seas** (S16d-13) from what `evolveBody` noted of them.
@@ -60,6 +62,7 @@ import {
 } from './processes';
 import { makesOxygen, oxygenFading } from './rules/life';
 import type { BodyStateValues } from '../../../model/system/record';
+import { saltOf } from './salt';
 import { isGiant, type BodyFixed } from './state';
 
 /** Air under this, bar, is none: the top of an atmosphere (S15-32), so an airless body. */
@@ -209,6 +212,10 @@ export function presentDay(
     surfaceAge: surfaceAgeOf(s, age),
     traits: [],
     ongoing: [],
+    // The conversion works the field out, which goes by the spin, and the stage, which has the history,
+    // whether it was once molten (S16e-8).
+    field: null,
+    onceMolten: null,
   };
   if (isGiant(f) || s.envelope > 0) {
     const hycean = isHycean(s, f);
@@ -219,6 +226,7 @@ export function presentDay(
       atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
       ice: { ...NO_ICE },
       ocean: hycean ? 'under-hydrogen' : 'none',
+      ...(hycean ? { salt: saltOf(s, f, age) } : {}),
       volcanic: false,
       life: 'none',
       ...story,
@@ -236,6 +244,13 @@ export function presentDay(
   const dried = driedOf(s, surface, age, past);
   // `airless` is the logged threshold at `AIRLESS` (the air process's last word on the step).
   const main = s.airless ? 'none' : mainGas(air);
+  const ocean = covered
+    ? 'surface'
+    : seas
+      ? 'small-seas'
+      : s.subsurfaceOcean || isSnowball(s, age)
+        ? 'under-ice'
+        : 'none';
   return {
     surface,
     temperature,
@@ -246,13 +261,8 @@ export function presentDay(
       oxygen: makesOxygen(s.life) || oxygenFading(s, age),
     },
     ice: { polar: s.polarIce, subsurface: s.groundIce, global: frozen },
-    ocean: covered
-      ? 'surface'
-      : seas
-        ? 'small-seas'
-        : s.subsurfaceOcean || isSnowball(s, age)
-          ? 'under-ice'
-          : 'none',
+    ocean,
+    ...(ocean === 'none' ? {} : { salt: saltOf(s, f, age) }),
     ...(depth > 0 ? { water: { depth, cover: coverOf(depth) } } : {}),
     ...(dried ? { dried } : {}),
     volcanic: surfaceVolcanic(s, f),

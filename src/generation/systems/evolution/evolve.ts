@@ -73,6 +73,8 @@ import { ringStep } from './rings';
 import { depositStep } from './deposits/place';
 import type { DepositRule } from './deposits/rule';
 import { DEPOSIT_RULES } from './deposits/rules';
+import { dynamoOf } from './fieldStrength';
+import { onceMoltenOf } from './onceMolten';
 import { presentDay, type PastSeas } from './presentDay';
 import { iceOutgassing } from './ices';
 import {
@@ -764,6 +766,7 @@ export function evolutionStage(
   let worlds: WorkingSystem['worlds'] = {};
   // The light worlds with seas take in, for their polar caps (S16d-12).
   const sunlight: WorkingSystem['sunlight'] = {};
+  const dynamos: WorkingSystem['dynamos'] = {};
   const light = { luminosity: todayStar(star).luminosity, orbitScale: lateOrbitScale(star) };
   let history = ws.history;
   const addEntries = (id: BodyId, entries: readonly HistoryEntry[]) => {
@@ -791,8 +794,13 @@ export function evolutionStage(
     fixedById.set(id, bulk);
     states[id] = values;
     if (!isGiant(fixed)) heat[id] = { total: values.heat, tidal: tidalHeatAt(fixed, star.age) };
-    const world = presentDay(values, bulk, star.age, seas);
+    const world = {
+      ...presentDay(values, bulk, star.age, seas),
+      onceMolten: onceMoltenOf(values, bulk, star.age, star.mass, entries),
+    };
     worlds[id] = world;
+    const dynamo = dynamoOf(values, bulk, star.age);
+    if (dynamo) dynamos[id] = dynamo;
     if (world.ocean === 'surface' || world.ocean === 'small-seas') {
       sunlight[id] = absorbedLight(values, bulk, fluxOf(bulk, light), star.age);
     }
@@ -836,6 +844,7 @@ export function evolutionStage(
       heat,
       worlds,
       sunlight,
+      dynamos,
       bodies: ws.bodies.map((b) => withLost(withEnvelope(b, states[b.id]), states[b.id])),
       moons: ws.moons.map((m) => withLost(m, states[m.id])),
       smallBodies,
@@ -914,6 +923,7 @@ export function evolutionStage(
     heat,
     worlds,
     sunlight,
+    dynamos,
     bodies: ws.bodies
       .filter((b) => !gone.has(b.id))
       .map((b) => ({ ...withLost(withEnvelope(b, states[b.id]), states[b.id]), a: b.a * scale })),

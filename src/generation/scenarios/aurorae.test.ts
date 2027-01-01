@@ -10,6 +10,7 @@ import {
   systemAge,
 } from '../../model/surface/aurora';
 import { SUNLIGHT } from '../../model/surface/heat';
+import { generateSystem } from '../systems/generate';
 import { findSystem } from '../systems/findSystem';
 import { generateRealSystem } from './realSystem';
 import { SANDBOX_EPOCH_JD } from './scenario';
@@ -102,5 +103,37 @@ describe('aurorae of generated worlds', () => {
 
   it("reads the system's age off its oldest ground, never past the true one", () => {
     expect(systemAge(system)).toBeLessThanOrEqual(summary.star.age * 1.001);
+  });
+});
+
+describe("generated worlds' fields and their aurorae (S16e-8)", () => {
+  it('have a field in the facts just where the map has one, on the axis the aurorae stand round', () => {
+    let worlds = 0;
+    for (let n = 1; n <= 60; n++) {
+      const { system } = generateSystem({ seed: `seed-${n}`, epochJd: SANDBOX_EPOCH_JD });
+      for (const [id, { world }] of Object.entries(system.bodies)) {
+        if (!world) continue;
+        expect(world.field !== null, `seed-${n} ${id}`).toBe(hasField(world));
+        const aurora = world.field && auroraOf(system, id);
+        if (!aurora) continue;
+        worlds++;
+        // The dipole's middle lies off the world's by up to 0.4 of its radius, so its poles stand a little off the axis' own.
+        const { tilt, longitude } = world.field!;
+        const [north, south] = aurora.ovals;
+        const towards = (lat: number, lon: number) => [
+          Math.cos(lat) * Math.cos(lon),
+          Math.cos(lat) * Math.sin(lon),
+          Math.sin(lat),
+        ];
+        const a = towards(north.latitude, north.longitude);
+        const b = towards(south.latitude, south.longitude);
+        const along = a.map((x, k) => x - b[k]!);
+        const size = Math.hypot(...along);
+        const axis = towards(Math.PI / 2 - tilt, longitude);
+        // A chord through the dipole's middle, along its axis.
+        expect(along.reduce((sum, x, k) => sum + (x / size) * axis[k]!, 0)).toBeCloseTo(1, 9);
+      }
+    }
+    expect(worlds).toBeGreaterThan(50);
   });
 });

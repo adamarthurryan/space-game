@@ -52,6 +52,8 @@ const world = (facts: Partial<WorldFacts> = {}): WorldFacts => ({
   ocean: 'none',
   volcanic: false,
   life: 'none',
+  field: null,
+  onceMolten: null,
   surfaceAge: 0,
   traits: [],
   ongoing: [],

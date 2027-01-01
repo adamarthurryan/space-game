@@ -40,6 +40,8 @@ export function testInputs() {
     ocean: 'none',
     volcanic: false,
     life: 'none',
+    field: { strength: 4e-4, tilt: 0.18, longitude: 2.85 },
+    onceMolten: null,
     surfaceAge: 4.6e9,
     traits: [],
     ongoing: [],
@@ -56,6 +58,7 @@ export function testInputs() {
   const shell: WorldFacts = {
     ...unmarked,
     ocean: 'under-ice',
+    salt: 0.01,
     atmosphere: airless,
     traits: ['layered'],
     ongoing: [],

@@ -351,11 +351,38 @@ export function heatText({ total, tidal }: InteriorHeat): string {
   return `${total.toFixed(2)} × Earth’s, ${source}`;
 }
 
+/** A field at the magnetic equator (S16e-8): "27 µT, its poles 12° off the spin axis", "0.45 mT, …", "350 nT, …", "None". */
+export function fieldText({ field }: WorldFacts): string {
+  if (!field) return 'None';
+  const { strength } = field;
+  const size =
+    strength >= 1e-4
+      ? `${twoFigures(strength * 1e3)} mT`
+      : strength >= 1e-6
+        ? `${twoFigures(strength * 1e6)} µT`
+        : `${twoFigures(strength * 1e9)} nT`;
+  return `${size}, its poles ${Math.round((field.tilt * 180) / Math.PI)}° off the spin axis`;
+}
+
+/** An ocean's salt in grams (S16e-8), and the Earth's sea's for a measure. */
+export const saltText = (salt: number): string =>
+  `${twoFigures(salt * 1000)} g to the kg of water (36 in the Earth’s sea)`;
+
+/** Whether ground was ever molten all over (S16e-8): "Until 10 million years after its star began to form", "Never", "Today". */
+export function onceMoltenText({ onceMolten, surface }: WorldFacts): string {
+  if (!onceMolten) return 'Never';
+  if (surface === 'molten') return 'Today';
+  const { until } = onceMolten;
+  const [n, unit] = until < BILLION ? [until / MILLION, 'million'] : [until / BILLION, 'billion'];
+  return `Until ${twoFigures(n)} ${unit} years after its star began to form`;
+}
+
 /**
  * The inspector's World rows (S15-37): what anyone could see on arrival, and the heat if known.
  * The temperature is a Physical row (`temperatureRows`, S16c-47). Sprint 16c adds the surface's age
  * (not for a giant, which has none), its traits and what is going on now, the last two only when
- * there are any.
+ * there are any. Sprint 16e adds the salt of an ocean, the magnetic field, and whether the ground was once
+ * molten (not under hydrogen, where that can't be told).
  */
 export function worldRows(
   w: WorldFacts,
@@ -365,14 +392,18 @@ export function worldRows(
 ): [string, string][] {
   const row = (label: string, text: string): [string, string][] =>
     text === '' ? [] : [[label, text]];
+  const envelope = w.surface === 'gaseous' || w.surface === 'hycean';
   return [
     ['Surface', SURFACE_NAME[w.surface]],
     ...row('Surface age', w.surface === 'gaseous' ? '' : capitalised(surfaceAgeText(w.surfaceAge))),
     ['Air', airText(w)],
     ['Ice', iceText(w, frozen)],
     ['Ocean', oceanText(w)],
+    ...row('Ocean’s salt', w.salt === undefined ? '' : saltText(w.salt)),
     ...(heat ? [['Interior heat', heatText(heat)] as [string, string]] : []),
+    ['Magnetic field', fieldText(w)],
     ['Volcanism', w.volcanic ? 'Active' : 'None'],
+    ...row('Molten all over', envelope ? '' : onceMoltenText(w)),
     ['Life', lifeText(w, lifeUnderIce)],
     ...row('Traits', nameList(w.traits, TRAIT_NAME)),
     ...row('Going on now', nameList(w.ongoing, ONGOING_NAME)),

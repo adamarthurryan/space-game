@@ -1,6 +1,6 @@
 # The system generator: a guide
 
-> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** the close of sprint 16d, after its closing look. In that sprint `src/generation/systems/` gained facts for surfaces: each world's `seed`, `water`, `dried` seas, `ice.capEdge`, dated basins and `lavaCover`; and its counts of craters and basins were put right (`GENERATOR_VERSION` 14, `SAVE_VERSION` 8; sections 6 and 10). Nothing in the folder has changed since step 9c: the later steps and the closing changes were about how the facts are drawn, which has a guide of its own, [world-rendering.md](world-rendering.md). Section 11 has what the closing look decided for the next sprint. Sprint 16c's closing reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) show the systems as they were before steps 16c to 16f. Since then, sprint 16e's step 4 (the record: sections 1, 5, 9 and 11), which changed no system.
+> **A living guide.** Kept up to date at the end of each sprint and at each look checkpoint for the rest of milestone 2 (root `CLAUDE.md`). **Last brought up to date:** the close of sprint 16d, after its closing look. In that sprint `src/generation/systems/` gained facts for surfaces: each world's `seed`, `water`, `dried` seas, `ice.capEdge`, dated basins and `lavaCover`; and its counts of craters and basins were put right (`GENERATOR_VERSION` 14, `SAVE_VERSION` 8; sections 6 and 10). Nothing in the folder has changed since step 9c: the later steps and the closing changes were about how the facts are drawn, which has a guide of its own, [world-rendering.md](world-rendering.md). Section 11 has what the closing look decided for the next sprint. Sprint 16c's closing reports, from [look-16c-close.md](../../planning/notes/look-16c-close.md) show the systems as they were before steps 16c to 16f. Since then, sprint 16e's step 4 (the record: sections 1, 5, 9 and 11), which changed no system, and its step 5: three new facts on each world, its magnetic field's strength and axis, its ocean's salt and whether it was once molten (`GENERATOR_VERSION` 15, `SAVE_VERSION` 9; [section 6](#the-field-the-salt-and-the-melt-s16e-8)). No other fact of any seed changed.
 
 A guide to `src/generation/systems/`, the procedural star-system generator. Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#generation-pipeline), [features.md](../features.md#world-generation), [decisions.md](../decisions.md) or the folder's own `CLAUDE.md`, those win, and this guide should be fixed. Detail on every constant is in the code; the reasoning for each change is in the sprint plans ([13](../../planning/sprint-13.md), [14](../../planning/sprint-14.md), [15](../../planning/sprint-15.md), [16](../../planning/sprint-16.md), [16b](../../planning/sprint-16b.md), [16c](../../planning/sprint-16c.md), [16d](../../planning/sprint-16d.md)), cited in the code as `S<sprint>-<n>`.
 
@@ -51,7 +51,7 @@ It is played through `generation/scenarios/generatedScenario.ts`, which builds t
 - **Dice for events, not for outcomes.** Impacts, snowballs and the time plates take to start are drawn. Life and deposits are not: where their conditions hold, they are there (decisions 664 and 665). Only sentient life waits on a draw.
 - **Working types stay private.** Inside the folder the stages pass `WorkingSystem`, `WorkingBody`, `WorkingMoon` and `WorkingSmallBody` (AU, solar or Earth masses, years). Only the conversion turns them into km, kg and GM.
 - **Everything is logged, and the log replays.** Every event a stage or rule causes is a `HistoryEntry`; stage 6's entries list exactly the values they changed, plus one `present-day` entry for steady drift, so replaying a body's entries gives its final state (S15-10). The tests check this over a thousand seeds.
-- **The version is raised by hand.** `GENERATOR_VERSION` (now 14) changes once per sprint that changes systems; generated scenarios record it. A fixture of hashes of 300 whole systems (`fixtures/generator14.json`) fails any change that moves a seed by accident; it is re-recorded on purpose, with a note.
+- **The version is raised by hand.** `GENERATOR_VERSION` (now 15) changes once per sprint that changes systems; generated scenarios record it. A fixture of hashes of 300 whole systems (`fixtures/generator15.json`) fails any change that moves a seed by accident; it is re-recorded on purpose, with a note.
 - **Physics first, numbers sourced.** Each constant is named at the top of its file with its source (Zeng 2016 for radii, Kopparapu et al. 2014 for both edges of the habitable zone, Holman and Wiegert 1999 for binaries, Zahnle and Catling 2017 for the cosmic shoreline…). Hand-made Solar System analogues pin the physics before the thousand-seed shares are tuned.
 
 ## 3. The pipeline at a glance
@@ -308,13 +308,39 @@ What several kinds share:
 - **Life** shows from `oxygen-making` up: plants tint the land, more so with complex life; the sea has green blooms, and is a dull green all over only while life is `oxygen-making`.
 - **`dark-leading`** ground is black only on slow moons of weak gravity, which dust from outer moons can coat; others get a faint shade. `dark-trailing` stains ice only.
 - **Clouds** (`skyOf` in `clouds.ts`) come from pressure, gases, temperature, sea and spin, with its direction: none under 0.05 bar, a closed deck near Venus's 92. Seas keep a sky open longer. They hide the ground, which a developer setting bares. Air is drawn from the same facts.
-- **Aurorae** (`aurora.ts`) need the `magnetic-field` trait and some air. Giants, sub-Neptunes and Hycean worlds are taken to have a field, as the facts say nothing of one. How strong it is, is worked out from mass, density and spin (`fieldStrength`), not saved; the next sprint moves it here (section 11).
+- **Aurorae** (`aurora.ts`) need the `magnetic-field` trait and some air. Giants, sub-Neptunes and Hycean worlds are taken to have a field, as the facts say nothing of one. How strong it is for them is still worked out there, from mass, density and spin (`fieldStrength`), and not read from the saved `field`, so that the map's look stays (S16e-2). Their poles are the saved ones: both come from one draw, `magneticAxis` in `model/system/magnetism.ts`.
 - **Dust** hangs in the air of dry worlds, by how much dry ground, pressure and rain they have (`airborneDust`), and lava weathers browner under air. **Old lava** is as dark as its years and what wears it allow: without air it stays dark for billions of years, under air it rusts and dust hides it (`lavaWear.ts`). **Heat** shows by one curve on any ground and on hot giants, from about 900 K.
 - **Deposits** have sites, which the surface layer works out (`surfaceSurvey` in `sites.ts`) and doesn't save. Some are `buried` under newer ground, as the facts keep what was laid down and not where; that is meant.
 
 On Surface detail Medium, the default, the ground's own slopes also catch the light, at twice their true height (S16d-22); giants and worlds of sea alone have none.
 
 **A basin's width depends on the body today** (S16d-7). Stage 5 draws basins for the body as it formed, no wider than 1.9 radii. An icy body that then loses its ice is half as wide, and mostly lost it before the basins that show fell. So the present day reads the same draw from the size law cut off at today's 1.9 radii (`resizedCrater`); a small basin hardly changes, one near the limit does. The history still gives the width stage 5 drew, so on those worlds (145 in a thousand seeds by over 0.1%) it disagrees with the basin shown: known, and kept, as the impact ores are sized by it.
+
+### The field, the salt and the melt (S16e-8)
+
+Three facts that follow from what the earlier stages made. None draws from the generator's streams: the field's axis comes from the world's surface `seed`, on the stream the aurorae already drew it from.
+
+- **`field`** (`fieldStrength.ts`): tesla on the magnetic equator, and the pole's lean and longitude. Null without a dynamo: with the trait `magnetic-field` there is one, and always under hydrogen. Stage 6 knows the heat and the iron and keeps a `Dynamo` in `ws.dynamos`; the conversion, which knows the size and the spin, makes the field.
+  - One law gives the strength at the dynamo's top, by the heat that flows out of it (Christensen, Holzwarth and Reiners 2009). Three places for the dynamo: an iron core; metal hydrogen in a gas giant, the deeper the lighter it is (Reiners and Christensen 2010); conducting water three quarters of the way out in ice giants and lesser envelopes. A tangled field (a slow core, by its local Rossby number, or any water shell) keeps 0.35 of itself as a dipole at most.
+  - It leans by a few degrees, up to 30°; by 20 to 65° for envelopes too light for metal hydrogen and for worlds that turn slower than every 3 days.
+- **`salt`** (`salt.ts`): kg to the kg of water, with any ocean. What dissolved of the rock, over the water that is liquid today, so a sea that shrank or is mostly frozen is saltier, up to 0.36. Rocky worlds go by the Earth's sea, with less for one born drier, whose water reached less of its rock. Icy bodies' dark rock gives up all its chlorine.
+- **`onceMolten`** (`onceMolten.ts`): `until`, when the surface last set, 5 million years after the last thing that melted it all: forming, a giant impact too large for a `two-faced` world, an impact that melts rock through, or the loss of an envelope, whose hydrogen kept the rock under it molten. A lava world has the star's age. Null if it never melted, and under hydrogen, where nothing is known of the ground. Tides aren't counted: even Io is mostly solid.
+
+The analogues, with the real values after them:
+
+| | Field, µT | Salt, g to the kg of water |
+| --- | --- | --- |
+| Earth | 27 (30) | 37 (36) |
+| Jupiter | 470 (417) | |
+| Saturn | 38 (21) | |
+| Uranus | 29 (23) | |
+| Neptune | 36 (13) | |
+| Ganymede | 0.35 (0.72) | |
+| Mercury | 2.4 (0.195) | |
+| Europa | | 14 (over 1) |
+| Titan | | 1.4 (not known) |
+
+**Mercury fits poorly,** twelve times too strong. Its dynamo is thought to lie deep under a part of the core that doesn't stir (Christensen 2006), and nothing the generator knows tells where that holds, so nothing was tuned for it: small iron-rich worlds' fields are likely too strong. Uranus gives off far less heat than Neptune, for reasons not known, so ice giants share one heat between the two. Salt under ice counts only chlorides, and not what ice deep in a large moon holds back.
 
 ### Traits (`traits.ts`, S16c-19)
 
@@ -413,7 +439,7 @@ Then `summaryOf` makes the summary, and `generateSystem` puts it in the record w
   
   These pin the physics.
 - **`seeds.test.ts`** runs a thousand seeds once and checks validation, spacing, shares (companions, red giants, chains, rings, materials, life, the body statistics tuned at the look), the replay, that every world agrees with itself (no gas thicker than it can be, no liquid water below freezing, no ice without a deposit, no life where it can't be), logs behind every deposit, that a deposit is there exactly when its rule holds, mass never gained, and more. Add checks that need many systems here.
-- **The fixture** (`generator14.test.ts`) catches any unintended change.
+- **The fixture** (`generator15.test.ts`) catches any unintended change.
 - **`findSystem`** (`findSystem.ts`, and `test/smoke/find.mjs`) gives a test the first seed with the feature it needs, so tests don't break when seeds move.
 - **`npm run perf`** keeps generation and rows within budget (5 ms a row; it takes 5.3 to 5.9, over the budget, which isn't critical for now: the code from before sprint 16d takes 5.0 to 5.8 on the same machine. The time is spread over the bodies' histories, `evolveBody` and its processes. Left as it is: a fixed set of systems made ahead needn't be generated row by row).
 - **To change a constant:** have a reason that isn't a share; change it; run the analogues; run `npm run systems -- --count 1000` (and `--detail`) before and after; look at systems in the browser and with `npm run describe`; reset the thousand-seed ranges; re-record the fixture with a note.
@@ -438,12 +464,12 @@ Sprint 16c is complete ([sprint-16c.md](../../planning/sprint-16c.md)). What it 
 
 ### Decided at sprint 16d's closing look, for the next sprint
 
-From [16d-questions.md](../../planning/notes/16d-questions.md); the next sprint's plan is [sprint-16e.md](../../planning/sprint-16e.md), from the outline [handoff-16e.md](../../planning/notes/handoff-16e.md). Of these only the record is built, in step 4 of that sprint.
+From [16d-questions.md](../../planning/notes/16d-questions.md); the next sprint's plan is [sprint-16e.md](../../planning/sprint-16e.md), from the outline [handoff-16e.md](../../planning/notes/handoff-16e.md). Of these the record is built, in step 4 of that sprint, and the three facts, in step 5 ([section 6](#the-field-the-salt-and-the-melt-s16e-8)).
 
-- **The generator works out each magnetic field's strength and axis:** how far it leans from the spin, and which way. Now a world only has the `magnetic-field` trait or not, and the surface layer works out a strength and draws a lean from the seed (`fieldStrength`, `dipoleOf` in `model/surface/aurora.ts`).
-- **Also under hydrogen.** Sub-Neptunes' and Hycean worlds' fields go by size, inner heat and spin like any other's; some may have almost none. No sub-Neptune's field has been measured, so this is an informed estimate. Now all are taken to have one.
-- **How salty an ocean is,** which the generator doesn't work out yet.
-- **Whether a world once melted.** It may be readable from its history already; to be checked.
+- **The generator works out each magnetic field's strength and axis:** how far it leans from the spin, and which way. **Built.** The surface layer still works out a strength of its own for the aurorae (`fieldStrength` in `model/surface/aurora.ts`), until the map is next worked on.
+- **Also under hydrogen.** Sub-Neptunes' and Hycean worlds' fields go by size, inner heat and spin like any other's; some may have almost none. No sub-Neptune's field has been measured, so this is an informed estimate. **Built:** the weakest of 600 systems' is 9 µT, a third of the Earth's.
+- **How salty an ocean is. Built.**
+- **Whether a world once melted.** **Built.** Its history mostly tells it, but not in one entry: `onceMoltenOf` puts it together.
 - **Clues follow a world's past, not its deposits,** where that is plausible. Pale crust and stained pools on young ice are now drawn only where a deposit tells of them, so they give it away. A floated crust needs a deep ocean of melt on a body small enough to keep it, and stained pools need salty water that reaches the surface. Sources are to be checked.
 - **The whole generation record is a data file for each system:** its bodies, summary and every body's history, which the map maker, saves and the rest can read. It replaces decision 636, by which the history isn't saved, and adding facts to the save one by one. Six systems measured 134 to 232 KB as JSON, 30 to 49 compressed. **Built so far** (sprint 16e's step 4): the record's types in `model/`, and one way to the current game's (section 1). Keeping it on disk beside the maps is step 7's. The map maker doesn't read it yet; a system's age, which aurorae now read off its oldest ground, comes with it.
 - **A fixed set of systems,** chosen for how interesting they are, with their maps made ahead of time. How many, how they are chosen, and whether any other seed can still be played are undecided.
@@ -495,6 +521,8 @@ Ideas that lean on the record: evidence a player could gather with real instrume
 **Add a trait.** Add it to `WorldTrait` and `WORLD_TRAITS` (model), make it in `traitsOf` (`traits.ts`), and add its names in `TRAIT_NAME` and the character line's tables (`worldText.ts`). A new trait in the model raises `SAVE_VERSION` if saves are released.
 
 **Add a deposit rule.** Add it to its table in `evolution/deposits/rules/`, in order, with its `reads`, `rarity`, grade, band, setting and size, and never a chance. Test it on a body that meets it and one that just misses, and add it to the rules list test. Check `seeds.test.ts`'s material shares.
+
+**Add a fact that changes nothing else** (as S16e-8 did). Give any draw a stream of its own; raise both versions; hash a few hundred whole systems before and after with the new fact left out, as well as comparing with the recorded fixture; then write the fixture again. Saves of the version before can take the fact from their seed (`gameplay/game/migrate.ts`).
 
 **Add a statistic.** For one number per system, add a `SystemRow` field in `rowOf` and an entry in `FEATURES`, `NUMBERS` or `BODY_DETAILS`. For per-body distributions, use `detailStats.ts`. Keep `rowOf` cheap (`npm run perf`).
 

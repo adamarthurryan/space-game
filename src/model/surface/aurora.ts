@@ -8,7 +8,7 @@
  */
 
 import { AU_KM, DEG, G, M_PER_KM, TWO_PI } from '../../foundation/math/units';
-import { createRng, fork, next, normal, range } from '../../foundation/math/rng';
+import { next, range } from '../../foundation/math/rng';
 import {
   bodyDensity,
   getBody,
@@ -19,6 +19,7 @@ import {
   type StarInfo,
   type WorldFacts,
 } from '../system/body';
+import { hasEnvelope, isSlanted, magneticAxis, magneticStream } from '../system/magnetism';
 import { luminanceAt, SUNLIGHT } from './heat';
 import { starOf } from './input';
 
@@ -120,10 +121,6 @@ const HYDROGEN_AIR = { main: 'hydrogen', gases: {}, oxygen: false } as const;
 
 // ---- Who has one --------------------------------------------------------------------------------
 
-/** A hydrogen envelope, with no ground known under it. */
-const hasEnvelope = (world: WorldFacts): boolean =>
-  world.surface === 'gaseous' || world.surface === 'hycean';
-
 /**
  * kg/m² of air that stops the electrons of an aurora, of 1 to 10 keV (Fang et al. 2010, Geophys. Res. Lett. 37, L22106, has them stop
  * by some 1e-4 to 1e-3; their numbers from memory, not checked again): with less they strike the ground.
@@ -155,8 +152,10 @@ const JUPITER_SPIN = TWO_PI / (9.925 * 3600);
 const TANGLED = 0.05;
 
 /**
- * **The one place that says how strong a field is:** gauss at the magnetic equator, at the body's radius. The save keeps only whether there is a field; if
- * it ever keeps the strength, return that here, and all else follows.
+ * **The one place that says how strong a field is:** gauss at the magnetic equator, at the body's radius. Since sprint 16e the
+ * save keeps a strength too (`WorldFacts.field`), by the generator's own law from the heat and iron it knows. The aurorae don't read it yet: it would move
+ * and dim rings on the map, which that sprint leaves as it is (S16e-2). To take it, return it here, and all else follows. The axis is the same in both
+ * (`model/system/magnetism.ts`).
  *
  * - *A world with ground:* a dynamo's dipole goes as its core's volume and the cube root of the heat that drives it, and not by spin (Olson &
  *   Christensen 2006, Earth Planet. Sci. Lett. 250, 561), unless it turns so slowly that the field tangles, past a local Rossby
@@ -363,17 +362,16 @@ export function auroraColours({
 // ---- Where --------------------------------------------------------------------------------------
 
 /**
- * A generated world's dipole, by its seed. Rocky dynamos and gas giants lie near their spin axes (the Earth's 9°, Jupiter's 10°, Saturn's none), a tenth of the
+ * A generated world's dipole, by its seed (`magneticAxis`, S16e-8). Rocky dynamos and gas giants lie near their spin axes (the Earth's 9°, Jupiter's 10°, Saturn's none), a tenth of the
  * radius or less off the middle; ice giants' and tangled ones at any slant, and further off (Uranus's 59°, Neptune's 47°).
  */
 function dipoleOf(world: WorldFacts, wild: boolean): Omit<Dipole, 'field'> {
-  const rng = fork(createRng(world.seed), 'magnetic-poles');
-  const tilt = wild ? range(rng, 20, 65) : Math.min(Math.abs(normal(rng, 0, 9)), 30);
-  const towards = range(rng, -Math.PI, Math.PI);
+  const rng = magneticStream(world.seed);
+  const { tilt, longitude: towards } = magneticAxis(world.seed, wild, rng);
   const off = next(rng) * (wild ? 0.4 : 0.1);
   const up = range(rng, -1, 1);
   return {
-    tilt: tilt * DEG,
+    tilt,
     towards,
     offset: {
       up: off * up,
@@ -464,8 +462,7 @@ export function auroraOf(system: BodySystem, id: BodyId): Aurora | null {
   const pressure = windPressure(star, systemAge(system), distanceOf(system, body));
   const envelope = world ? hasEnvelope(world) : id !== 'earth';
   // A slow or an icy dynamo's field lies any way.
-  const wild =
-    !!world && (envelope ? body.mu / G < 0.17 * JUPITER_MASS : spinOf(body) < EARTH_SPIN / SLOW);
+  const wild = !!world && isSlanted(body, world);
   const stands = standoff(field, pressure);
   const [north, south] = polesOf(world ? dipoleOf(world, wild) : REAL_FIELDS[id]!);
   const oval = ({ latitude, longitude, far }: Pole): AuroraOval => ({
@@ -490,9 +487,6 @@ export function auroraOf(system: BodySystem, id: BodyId): Aurora | null {
     seed: world?.seed ?? 1,
   };
 }
-/** Days of the Earth's: turning slower than this, a rocky world's field is tangled. */
-const SLOW = 3;
-
 const SUN_KELVIN = 5772;
 
 /** Lux of its star's light on ground square to it, over a world's air: by the star's power, its distance, and how much of the light an eye sees, less of a cool star's. */

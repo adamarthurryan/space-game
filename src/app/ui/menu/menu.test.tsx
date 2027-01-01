@@ -197,7 +197,8 @@ describe('the saves in the game menu (S10-13 to S10-15)', () => {
   // version 3 saves (before `world`, S15-4) were.
   for (const [version, name, which] of [
     [SAVE_VERSION + 1, 'Future', 'newer'],
-    [SAVE_VERSION - 1, 'Past', 'older'],
+    // 8, the one before, has a migration (sprint 16e).
+    [SAVE_VERSION - 2, 'Past', 'older'],
   ] as const) {
     it(`lists a save of ${which === 'newer' ? 'a newer' : 'an older'} version greyed, with Delete only`, async () => {
       const file = {

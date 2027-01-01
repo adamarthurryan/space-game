@@ -6,6 +6,7 @@
  * `model/system/record.ts`, where every layer above can read it (S16e-7).
  */
 
+import type { Dynamo } from './evolution/fieldStrength';
 import type { BodyId, BodySystem, Deposit, WorldFacts } from '../../model/system/body';
 import type {
   BackgroundFacts,
@@ -42,9 +43,10 @@ export { ruleText } from './evolution/rules';
  * binaries, red giants, belts' populations and rings (planning/sprint-16b.md). 11: body-level
  * diversity (planning/sprint-16c.md), from its climate fixes on (S16c-9 to S16c-11). 12: its part
  * 2, from giants without the tuning and the new ages on (S16c-41, S16c-33). 14: only the craters that show are counted
- * (`CRATERS_SEEN`, sprint 16d).
+ * (`CRATERS_SEEN`, sprint 16d). 15: worlds' `field`, `salt` and `onceMolten`, and nothing else
+ * (S16e-8 in planning/sprint-16e.md).
  */
-export const GENERATOR_VERSION = 14;
+export const GENERATOR_VERSION = 15;
 
 export interface GenParams {
   /** Validated by `normaliseSeed` (S13-2). */
@@ -231,6 +233,8 @@ export interface WorkingSystem {
    * surface, for the conversion's `capEdgeOf` (S16d-12). Others aren't listed.
    */
   sunlight: Record<BodyId, number>;
+  /** What makes the field of each body that has one, for the conversion, which knows the spin (S16e-8). */
+  dynamos: Record<BodyId, Dynamo>;
   /** Deposits by body, placed last in stage 6 (S16-7); a body without any has no entry. */
   deposits: Record<BodyId, Deposit[]>;
   /** Planets' rings, outward (S16b-20), made after the belts in stage 6; empty before. */

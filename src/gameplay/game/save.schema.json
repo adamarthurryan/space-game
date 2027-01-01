@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "shape": {
     "object": {
       "scenarioParams": {
@@ -431,6 +431,18 @@
                             "cover": "number"
                           }
                         },
+                        "field": {
+                          "anyOf": [
+                            "null",
+                            {
+                              "object": {
+                                "longitude": "number",
+                                "strength": "number",
+                                "tilt": "number"
+                              }
+                            }
+                          ]
+                        },
                         "ice": {
                           "object": {
                             "capEdge?": "number",
@@ -441,9 +453,20 @@
                         },
                         "life": "string",
                         "ocean": "string",
+                        "onceMolten": {
+                          "anyOf": [
+                            "null",
+                            {
+                              "object": {
+                                "until": "number"
+                              }
+                            }
+                          ]
+                        },
                         "ongoing": {
                           "array": "string"
                         },
+                        "salt?": "number",
                         "seed": "number",
                         "surface": "string",
                         "surfaceAge": "number",

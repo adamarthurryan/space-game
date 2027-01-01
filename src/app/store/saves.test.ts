@@ -199,7 +199,7 @@ describe('load (test 10)', () => {
   });
 
   it('refuses a version 7 save, from before surface facts (sprint 16d), as version 3', async () => {
-    expect(SAVE_VERSION).toBe(8);
+    expect(SAVE_VERSION).toBe(9);
     const file = { ...toSave(kitchenSinkWorld(), sandbox, null), version: 7 };
     await backend.put({ ...meta('old'), version: 7 }, file);
     expect(loadable({ ...meta('old'), version: 7 })).toBe(false);

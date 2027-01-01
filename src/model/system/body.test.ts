@@ -241,8 +241,11 @@ function earthlikeWorld(): WorldFacts {
     },
     ice: { polar: true, subsurface: false, global: false },
     ocean: 'surface',
+    salt: 0.036,
     volcanic: true,
     life: 'oxygen-making',
+    field: { strength: 3e-5, tilt: 0.16, longitude: -1.27 },
+    onceMolten: { until: 6e7 },
     seed: 42,
     water: { depth: 2.7, cover: 0.71 },
     surfaceAge: 0,
@@ -251,10 +254,12 @@ function earthlikeWorld(): WorldFacts {
   };
 }
 
-/** The same with no water on its surface (S16d-11), for worlds whose `ocean` has none there. */
+/** The same with no ocean (S16d-11), nor its salt. */
 function waterlessWorld(): WorldFacts {
   const w = earthlikeWorld();
   delete w.water;
+  delete w.salt;
+  w.ocean = 'none';
   return w;
 }
 
@@ -264,6 +269,7 @@ function busyWorld(): WorldFacts {
     ...waterlessWorld(),
     surface: 'cratered-ice',
     ocean: 'under-ice',
+    salt: 0.01,
     surfaceAge: 3.2e9,
     traits: WORLD_TRAITS.filter(
       (t) => t !== 'partly-layered' && t !== 'unlayered' && t !== 'dead-field',
@@ -292,12 +298,15 @@ const GASEOUS_CRATERED: WorldFacts = {
   surface: 'gaseous',
   atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
   ocean: 'none',
+  onceMolten: null,
   cratering: CRATERS,
 };
 
-/** Terra with `change` made to its world. */
+/** Terra with `change` made to its world: without its salt if that takes the ocean away. */
 function terraWorld(change: Partial<WorldFacts>): BodyInput[] {
-  return withChanges((l) => (input(l, 'terra').world = { ...earthlikeWorld(), ...change }));
+  const world: WorldFacts = { ...earthlikeWorld(), ...change };
+  if (world.ocean === 'none' && change.salt === undefined) delete world.salt;
+  return withChanges((l) => (input(l, 'terra').world = world));
 }
 
 describe('validation', () => {
@@ -689,6 +698,42 @@ describe('validation', () => {
         }),
       /terra: dated basin 0: age must be ≥ 0 and finite, got Infinity/,
     ],
+    // The three facts of sprint 16e (S16e-8).
+    [
+      'a salt that is no number',
+      () => terraWorld({ salt: NaN }),
+      /terra: salt must be in \[0, 0.36\]/,
+    ],
+    [
+      'salt without an ocean',
+      () => terraWorld({ surface: 'desert', ocean: 'none', salt: 0.03 }),
+      /terra: an ocean that is none with a salt of 0.03/,
+    ],
+    ['more salt than water can hold', () => terraWorld({ salt: 0.4 }), /salt must be .* got 0.4/],
+    [
+      'a field on a world whose traits have none',
+      () => terraWorld({ traits: [] }),
+      /terra: a field, but no dynamo/,
+    ],
+    ['no field where its traits have one', () => terraWorld({ field: null }), /no field, but a/],
+    [
+      'a field of no strength, its pole out of range',
+      () => terraWorld({ field: { strength: 0, tilt: 4, longitude: 0 } }),
+      /field strength must be positive[\s\S]*a magnetic pole out of range/,
+    ],
+    [
+      'a melt with no end',
+      () => terraWorld({ onceMolten: { until: Infinity } }),
+      /molten until must be positive and finite/,
+    ],
+    [
+      'melted ground under hydrogen',
+      () =>
+        withChanges(
+          (l) => (input(l, 'terra').world = { ...GASEOUS_CRATERED, onceMolten: { until: 1e7 } }),
+        ),
+      /terra: once molten, but has no known ground/,
+    ],
     [
       'traits out of their list order',
       () => terraWorld({ traits: ['hazy', 'resonant'] }),
@@ -793,6 +838,7 @@ describe('validation', () => {
         ...waterlessWorld(),
         surface: 'gaseous',
         ocean: 'none',
+        onceMolten: null,
         atmosphere: { main: 'hydrogen', gases: {}, oxygen: false },
       };
     });
@@ -812,6 +858,7 @@ describe('validation', () => {
         atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
         surfaceAge: 4.5e9,
         traits: ['unlayered', 'dead-field'],
+        field: null,
         ongoing: [],
       };
     });

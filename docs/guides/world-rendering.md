@@ -287,7 +287,7 @@ What a deck is made of goes by volcanoes (acid), heat (salts, dust) and cold (ca
 
 | Value | How | Weak points |
 | --- | --- | --- |
-| field strength (`fieldStrength`) | from size, density and spin: Olson and Christensen 2006 for rock, Christensen et al. 2009 and Reiners and Christensen 2010 for giants | not saved; slow rocky worlds come out stronger than Mercury; ice giants take Uranus's |
+| field strength (`fieldStrength`) | from size, density and spin: Olson and Christensen 2006 for rock, Christensen et al. 2009 and Reiners and Christensen 2010 for giants | not the saved `field`, which goes by the heat and iron the generator knows (sprint 16e); slow rocky worlds come out stronger than Mercury; ice giants take Uranus's |
 | pole and lean (`dipoleOf`) | the seed | not saved |
 | ring size | how far off the field holds the star's wind (Johnstone et al. 2015) | every star's wind is as fast as the Sun's |
 | star's age (`systemAge`) | the oldest ground in the system | the age isn't on the bodies |
@@ -522,7 +522,7 @@ From [16d-questions.md](../../planning/notes/16d-questions.md) and [handoff-16e.
 - **The files hold what a world is:** temperature and melt, not glow.
 - **The whole generation record** can be read by the map maker, as a data file for each system. (Sprint 16e's step 4 moved its types to `model/system/`; keeping it on disk is step 7's.)
 - **Clues follow the past, not the deposit.** Pale crust and stained pools show wherever a world's past would cause them, if that is plausible.
-- **Fields' strength and axis come from the generator,** in place of `fieldStrength` and `dipoleOf`.
+- **Fields' strength and axis come from the generator,** in place of `fieldStrength` and `dipoleOf`. (Sprint 16e's step 5 saves both as `WorldFacts.field`. The axis is the one drawn here, by `magneticAxis`; the aurorae keep `fieldStrength`, so that the map stays as it was, S16e-2.)
 - **Dust becomes a local layer, and is modelled by physics.**
 - **Exposure belongs to a view:** cameras with rules of their own. A default game view stays much as today. The aurorae's night exposure goes then.
 - **Cameras get the true air;** a survey camera may take it out.

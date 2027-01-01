@@ -82,7 +82,8 @@ describe('fromSave (test 6)', () => {
   it('refuses another version with the message, leaving the file unchanged', () => {
     for (const [version, which] of [
       [SAVE_VERSION + 1, 'a newer'],
-      [SAVE_VERSION - 1, 'an older'],
+      // 8, the one before, has a migration (`migrate.test.ts`).
+      [SAVE_VERSION - 2, 'an older'],
     ] as const) {
       const f = { ...good(), version };
       const copy = structuredClone(f);
@@ -145,8 +146,11 @@ describe('fromSave (test 6)', () => {
       atmosphere: { pressure: 0, main: 'none', gases: {}, oxygen: false },
       ice: { polar: false, subsurface: true, global: true },
       ocean: 'under-ice',
+      salt: 0.01,
       volcanic: false,
       life: 'none',
+      field: null,
+      onceMolten: null,
       surfaceAge: 0,
       traits: [],
       ongoing: [],

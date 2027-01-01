@@ -15,7 +15,7 @@ _Built, except the core loop._
 
 - **The core loop:** explore, reach and extract resources, build new capabilities, then explore further. One session takes place within one solar system.
 - **Real time**, with time warp up to ×10⁷; ×1 takes the place of a pause, and the game menu is the only true pause. There are no turns.
-- **Saves:** a game can be saved, loaded, exported and imported at any time, with an autosave; a loaded game continues exactly as it would have (the same trajectories and event times). A save from another version of the game is refused while the game is in development.
+- **Saves:** a game can be saved, loaded, exported and imported at any time, with an autosave; a loaded game continues exactly as it would have (the same trajectories and event times). A save from another version of the game is refused while the game is in development, but for version 8, which is brought up to date (S16e-8).
 - The player manages a **fleet**, but controls **one ship at a time** (the active ship). Plans are per ship.
 - **Physics:** bodies are on rails, coasting ships follow patched conics, and burning ships are integrated through their burns (maneuver nodes now, thrust arcs later). Propulsion is realistic, with no Epstein-style drives.
 

@@ -6,13 +6,25 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { G } from '../../foundation/math/units';
 import { RULES } from './evolution/rules';
 import { COMPLEX_LIFE_YEARS, OXYGEN_LIFE_YEARS, SENTIENT_LIFE_YEARS } from './evolution/rules/life';
 import type { BodyStateValues, HistoryEntry } from '../../model/system/record';
 import { FREE_E, IO_E, tidalHeatOf } from './evolution/state';
 import { OCEAN_HEAT } from './evolution/processes';
-import { EARTH, evolveMade, MARS, MOON, rockyWater, SUN, type Made } from './evolution/testBodies';
+import {
+  EARTH,
+  evolveMade,
+  MARS,
+  MOON,
+  rockyWater,
+  SUN,
+  TITAN,
+  type Made,
+} from './evolution/testBodies';
 import { presentDay } from './evolution/presentDay';
+import { dynamoOf, strengthOf } from './evolution/fieldStrength';
+import { onceMoltenOf } from './evolution/onceMolten';
 import { PLUME_DUTY, worldAlone } from './evolution/traits';
 import {
   LIFE_STATES,
@@ -147,6 +159,101 @@ describe("the analogues' branching events (sprint 16c's step 12)", () => {
       near(of('cryovolcanic'), on);
       expect(Math.abs(of('plumes') - on * PLUME_DUTY)).toBeLessThan(0.1);
     }
+  });
+});
+
+describe("the analogues' fields, salt and melting (S16e-8)", () => {
+  const KG_EARTH = 5.9722e24;
+  const HOUR = 3600;
+  /** µT on the magnetic equator of a body turning once in `hours`, the median of its runs with a field. */
+  function field(
+    name: string,
+    made: Made,
+    hours: number,
+    more: Parameters<typeof evolveMade>[1] = {},
+  ) {
+    const found: number[] = [];
+    for (let k = 0; k < 40; k++) {
+      const { values, fixed } = evolveMade(made, {
+        rules: RULES,
+        seed: `analogue-${name}-${k}`,
+        ...more,
+      });
+      const dynamo = dynamoOf(values, fixed, SUN.age);
+      if (!dynamo) continue;
+      const body = { mu: fixed.mass * KG_EARTH * G, radius: fixed.radius * 6371 };
+      found.push(1e6 * strengthOf(dynamo, body, (2 * Math.PI) / (hours * HOUR)));
+    }
+    found.sort((a, b) => a - b);
+    return found[found.length >> 1];
+  }
+  const giant = (kind: 'gas-giant' | 'ice-giant', mass: number, radiusKm: number, a: number) =>
+    [
+      { mass, radius: km(radiusKm), a, envelope: kind === 'gas-giant' ? 0.9 : 0.1 } satisfies Made,
+      { fixed: { kind } },
+    ] as const;
+
+  it('fields: the Earth, Jupiter, Uranus and Ganymede near the measured ones; Venus and Mars none', () => {
+    // µT, by the law alone: no constant is fitted to a world's field. Measured ones from `REAL_FIELDS` in
+    // `aurora.ts`, and Ganymede's 719 nT (Kivelson, Khurana & Volwerk 2002, Icarus 157, 507).
+    const within = (x: number | undefined, measured: number, factor: number) => {
+      expect(x! / measured).toBeGreaterThan(1 / factor);
+      expect(x! / measured).toBeLessThan(factor);
+    };
+    within(field('earth', EARTH, 23.93), 29.8, 1.3);
+    const [jupiter, asGas] = giant('gas-giant', 317.8, 69_911, 5.2);
+    within(field('jupiter', jupiter, 9.925, asGas), 417, 1.3);
+    const [uranus, asIce] = giant('ice-giant', 14.54, 25_362, 19.2);
+    within(field('uranus', uranus, 17.24, asIce), 22.8, 1.5);
+    const separated = { start: { layering: 'layered' } } as const;
+    within(field('ganymede', GANYMEDE, 171.7, separated), 0.72, 2.5);
+    expect(field('venus', VENUS, 5832)).toBeUndefined();
+    expect(field('mars', MARS, 24.6)).toBeUndefined();
+  });
+
+  it('fields that fit poorly: Mercury, Saturn and Neptune come too strong', () => {
+    // Mercury's 0.195 µT (Anderson et al. 2011, Science 333, 1859) is some 12 times less than the law's: see `fieldStrength.ts`.
+    const mercury = field('mercury', MERCURY, 1407.6)! / 0.195;
+    expect(mercury).toBeGreaterThan(5);
+    expect(mercury).toBeLessThan(15);
+    const [saturn, asGas] = giant('gas-giant', 95.16, 58_232, 9.5);
+    expect(field('saturn', saturn, 10.66, asGas)! / 21.1).toBeLessThan(2.5);
+    const [neptune, asIce] = giant('ice-giant', 17.15, 24_622, 30);
+    expect(field('neptune', neptune, 16.1, asIce)! / 13.3).toBeLessThan(3);
+  });
+
+  it("salt: the Earth's sea some 36 g to the kg of water, and oceans under ice fresher", () => {
+    const salt = (name: string, made: Made, start: Partial<BodyStateValues> = {}) => {
+      const found: number[] = [];
+      for (let k = 0; k < 40; k++) {
+        const { values, fixed } = evolveMade(made, {
+          rules: RULES,
+          seed: `analogue-${name}-${k}`,
+          start,
+        });
+        const world = presentDay(values, fixed, SUN.age);
+        expect(world.salt !== undefined).toBe(world.ocean !== 'none');
+        if (world.salt !== undefined) found.push(world.salt * 1000);
+      }
+      found.sort((a, b) => a - b);
+      return found[found.length >> 1]!;
+    };
+    expect(Math.abs(salt('earth', EARTH) - 36)).toBeLessThan(5);
+    // Europa's is only known to be over 1 (Hand & Chyba 2007, Icarus 189, 424).
+    const europa = salt('europa', EUROPA);
+    expect(europa).toBeGreaterThan(1);
+    expect(europa).toBeLessThan(30);
+    // A Titan's is spread through far more water.
+    expect(salt('titan', TITAN, { layering: 'layered' })).toBeLessThan(europa);
+  });
+
+  it('once molten: the Earth, the Moon, Mars and Mercury early; the icy moons never', () => {
+    const until = (made: Made) => {
+      const { values, fixed, entries } = evolveMade(made, { rules: RULES });
+      return onceMoltenOf(values, fixed, SUN.age, SUN.mass, entries)?.until;
+    };
+    for (const made of [EARTH, MOON, MARS, MERCURY]) expect(until(made)).toBe(1e7);
+    for (const made of [EUROPA, GANYMEDE, CALLISTO]) expect(until(made)).toBeUndefined();
   });
 });
 

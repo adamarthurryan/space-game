@@ -10,6 +10,7 @@
 import type { ScenarioParams } from '../../generation/scenarios/scenario';
 import { emptyDerived } from '../../model/sim/events';
 import { rebuildDerived, type World } from '../../model/sim/world';
+import { migrateFrom8, MIGRATED_VERSIONS } from './migrate';
 
 /**
  * Bumped by hand whenever the saved shape changes (S10-7); `save.schema.test.ts` checks it. Not
@@ -21,9 +22,14 @@ import { rebuildDerived, type World } from '../../model/sim/world';
  * planning/sprint-16c.md), and the air's gases by partial pressure (`atmosphere.gases`, its step
  * 8b; 7 was not yet released), and the system's `background` (its step 16e). 8: what a world's
  * surface is made from: its seed, water, dried seas, cap edge, dated basins and lava cover (S16d-10
- * to S16d-15 in planning/sprint-16d.md).
+ * to S16d-15 in planning/sprint-16d.md). 9: worlds' magnetic field, their oceans' salt and whether they
+ * were once molten (S16e-8 in planning/sprint-16e.md); saves of 8 are brought over (`migrate.ts`).
  */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
+
+/** Whether a save of this version may load: this one's, or one with a migration. */
+export const canLoad = (version: number): boolean =>
+  version === SAVE_VERSION || MIGRATED_VERSIONS.includes(version);
 
 /** The world as saved: everything but `derived` (S10-6). */
 export type SavedWorld = Omit<World, 'derived'>;
@@ -136,8 +142,11 @@ function keysRefusal(
   return null;
 }
 
+const notValid = (e: unknown): string =>
+  `Not a valid save: ${e instanceof Error ? e.message : String(e)}`;
+
 /**
- * Checks the version and the top-level keys, deep-copies the world, attaches an empty `derived`
+ * Brings a save of version 8 up to date (`migrate.ts`, S16e-8), then checks the version and the top-level keys, deep-copies the world, attaches an empty `derived`
  * and rebuilds it (S10-8). On any failure it returns the reason; nothing it was given is changed
  * either way, and no world outside it is touched.
  */
@@ -145,6 +154,15 @@ export function fromSave(file: unknown): LoadResult {
   if (!isPlainObject(file)) return { ok: false, reason: 'Not a valid save: not an object' };
   const { version } = file;
   if (typeof version !== 'number') return { ok: false, reason: 'Not a valid save: no version' };
+  if (version === 8) {
+    try {
+      const migrated = migrateFrom8(file);
+      if (typeof migrated === 'string') return { ok: false, reason: migrated };
+      return fromSave(migrated);
+    } catch (e) {
+      return { ok: false, reason: notValid(e) };
+    }
+  }
   if (version !== SAVE_VERSION) return { ok: false, reason: versionRefusal(version) };
   const top = keysRefusal(file, SAVE_FILE_KEYS, 'the file');
   if (top) return { ok: false, reason: top };
@@ -174,7 +192,7 @@ export function fromSave(file: unknown): LoadResult {
       view: view === null ? null : (structuredClone(view) as unknown as ViewHint),
     };
   } catch (e) {
-    return { ok: false, reason: `Not a valid save: ${e instanceof Error ? e.message : String(e)}` };
+    return { ok: false, reason: notValid(e) };
   }
 }
 

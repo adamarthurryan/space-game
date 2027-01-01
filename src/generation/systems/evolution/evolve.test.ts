@@ -121,8 +121,8 @@ describe('stage 6, evolution (S15-1)', () => {
       expect(p.envelope).toBe(p.mass.gas / Object.values(p.mass).reduce((t, m) => t + m, 0));
       expect(p.world.temperature).toBe(ws.states[p.id]!.surfaceTemperature);
       expect(system.bodies[p.id]!.world).toEqual(p.world);
-      // All but its surface's seed, which the conversion draws (S16d-10).
-      expect({ ...p.world, seed: 0 }).toEqual(ws.worlds[p.id]);
+      // All but its surface's seed, and its field (S16e-8), which the conversion makes (S16d-10).
+      expect({ ...p.world, seed: 0, field: null }).toEqual(ws.worlds[p.id]);
     }
     // Moons above the major-body mass have a world; the others none (S15-2).
     for (const m of summary.moons) {

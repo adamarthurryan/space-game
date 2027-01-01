@@ -23,7 +23,10 @@ import {
   temperatureRows,
   worldLine,
   worldRows,
+  fieldText,
   iceText,
+  onceMoltenText,
+  saltText,
   oceanText,
 } from './worldText';
 
@@ -38,10 +41,13 @@ const earth: WorldFacts = {
   },
   ice: { polar: true, subsurface: false, global: false },
   ocean: 'surface',
+  salt: 0.0363,
   seed: 1,
   water: { depth: 2.7, cover: 0.71 },
   volcanic: true,
   life: 'oxygen-making',
+  field: { strength: 2.72e-5, tilt: 0.209, longitude: 1 },
+  onceMolten: { until: 1.04e7 },
   surfaceAge: 0,
   traits: [],
   ongoing: [],
@@ -55,7 +61,10 @@ describe('worldText (S15-37, S15-39)', () => {
       ['Air', 'Nitrogen, 1.01 bar, with steam (1.3%) and oxygen'],
       ['Ice', 'Polar caps'],
       ['Ocean', 'On the surface, over 71% of it'],
+      ['Ocean’s salt', '36 g to the kg of water (36 in the Earth’s sea)'],
+      ['Magnetic field', '27 µT, its poles 12° off the spin axis'],
       ['Volcanism', 'Active'],
+      ['Molten all over', 'Until 10 million years after its star began to form'],
       ['Life', 'Oxygen-making'],
     ]);
   });
@@ -78,7 +87,7 @@ describe('worldText (S15-37, S15-39)', () => {
     expect(heatText({ total: 20, tidal: 19.9 })).toBe('20.00 × Earth’s, mostly tidal');
     expect(heatText({ total: 2e-6, tidal: 0 })).toBe('Under 0.01 × Earth’s');
     const rows = worldRows(earth, { total: 1, tidal: 0 });
-    expect(rows[5]).toEqual(['Interior heat', '1.00 × Earth’s, radioactive']);
+    expect(rows[6]).toEqual(['Interior heat', '1.00 × Earth’s, radioactive']);
   });
 
   it('names small seas, too little water for an ocean (step 16b of sprint 16c)', () => {
@@ -117,10 +126,10 @@ describe('worldText (S15-37, S15-39)', () => {
     expect(worldRows(moon)[2]).toEqual(['Air', 'None']);
     expect(worldRows(moon)[3]).toEqual(['Ice', 'Global, under the soil']);
     expect(worldLine(moon)).toBe('icy · airless · 102 K');
-    expect(worldRows(moon)[6]).toEqual(['Life', 'None']);
+    expect(Object.fromEntries(worldRows(moon))['Life']).toBe('None');
     // An ocean under the ice: life there, none, or not known (S16b-67).
     const life = (underIce: LifeUnderIce | null) =>
-      worldRows({ ...moon, ocean: 'under-ice' }, null, underIce)[6]![1];
+      Object.fromEntries(worldRows({ ...moon, ocean: 'under-ice' }, null, underIce))['Life'];
     expect([life('simple'), life('complex'), life('sentient'), life('none'), life(null)]).toEqual([
       'Under the ice',
       'Complex, under the ice',
@@ -131,6 +140,26 @@ describe('worldText (S15-37, S15-39)', () => {
     expect(worldLine(earth)).toBe(
       'continental · nitrogen and oxygen 1.01 bar · 288 K · oxygen-making life',
     );
+  });
+
+  it('words a field, an ocean’s salt and whether it was once molten (sprint 16e)', () => {
+    const field = (strength: number) =>
+      fieldText({ ...earth, field: { strength, tilt: 1, longitude: 0 } });
+    expect(field(4.7e-4)).toBe('0.47 mT, its poles 57° off the spin axis');
+    expect(field(3.5e-7)).toBe('350 nT, its poles 57° off the spin axis');
+    expect(fieldText({ ...earth, field: null })).toBe('None');
+    expect(saltText(0.00139)).toBe('1.4 g to the kg of water (36 in the Earth’s sea)');
+    const molten = (until: number | null, surface: WorldFacts['surface'] = 'desert') =>
+      onceMoltenText({ ...earth, surface, onceMolten: until === null ? null : { until } });
+    expect(molten(null)).toBe('Never');
+    expect(molten(2.3e9)).toBe('Until 2.3 billion years after its star began to form');
+    expect(molten(4.6e9, 'molten')).toBe('Today');
+    // Salt only of an ocean, and nothing of the ground under hydrogen.
+    const { salt: _salt, ...dry } = earth;
+    void _salt;
+    expect(worldRows({ ...dry, ocean: 'none' }).some(([l]) => l === 'Ocean’s salt')).toBe(false);
+    const giant = worldRows({ ...earth, surface: 'gaseous', onceMolten: null });
+    expect(giant.some(([l]) => l === 'Molten all over')).toBe(false);
   });
 
   it("words the air's mix (step 8b): the whole pressure, the others by share", () => {

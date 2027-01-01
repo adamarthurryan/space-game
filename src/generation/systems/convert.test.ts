@@ -80,6 +80,8 @@ const airWorld = (main: AtmosphereGas, pressure: number, temperature: number): W
   ocean: 'none',
   volcanic: false,
   life: 'none',
+  field: null,
+  onceMolten: null,
   surfaceAge: 0,
   traits: [],
   ongoing: [],
@@ -205,8 +207,8 @@ describe('convertSystem (S13-1, S13-23 to S13-25)', () => {
   it('puts stage 6’s present day on each planet, with its atmosphere height (S15-31, S15-32)', () => {
     for (const p of planets) {
       const b = system.bodies[p.id]!;
-      // All but its surface's seed, drawn here (S16d-10).
-      expect({ ...b.world, seed: 0 }).toEqual(ws.worlds[p.id]);
+      // All but its surface's seed, drawn here (S16d-10), and its field, worked out here (S16e-8).
+      expect({ ...b.world, seed: 0, field: null }).toEqual(ws.worlds[p.id]);
       expect(p.world).toEqual(b.world);
       expect(p.runaway).toBe(ws.states[p.id]!.runaway);
       expect(b.atmosphereHeight).toBe(atmosphereHeightOf(b.world!, b.mu, b.radius));

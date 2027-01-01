@@ -61,6 +61,7 @@ import { backgroundId } from './evolution/background';
 import { beltId } from './evolution/belts';
 import { capEdgeOf } from './evolution/capEdge';
 import { companionName } from './companion';
+import { fieldOf } from './evolution/fieldStrength';
 import { lateOrbitScale, todayStar } from './lateStar';
 import { isLockedMoon } from './moons';
 import { chainPhases } from './resonance';
@@ -434,24 +435,27 @@ function convertBodies(ws: WorkingSystem): {
   /**
    * A stepped body's present day with its surface's seed, from a stream of its own (S16d-10), and its
    * polar caps where it has seas and isn't locked to its star (S16d-12). `starOrbit` is the pole of its
-   * orbit round the star, a moon's planet's: undefined for a body locked to it.
+   * orbit round the star, a moon's planet's: undefined for a body locked to it. Its magnetic field goes
+   * by its size and spin, and by that seed (S16e-8).
    */
   const worldOf = (
     id: string,
-    rotation: BodyRotation,
+    { rotation, ...size }: { mu: number; radius: number; rotation: BodyRotation },
     starOrbit: Vec3 | undefined,
   ): WorldFacts | undefined => {
-    const world = ws.worlds[id];
-    if (!world) return undefined;
+    const before = ws.worlds[id];
+    if (!before) return undefined;
     const seed = nextUint32(purposeRng(conversion, id, 'surface'));
+    const field = fieldOf(ws.dynamos[id], { rotation, ...size }, { ...before, seed });
+    const world: WorldFacts = { ...before, seed, field };
     const sunlight = ws.sunlight[id];
-    if (sunlight === undefined || !starOrbit) return { ...world, seed };
+    if (sunlight === undefined || !starOrbit) return world;
     const { temperature, atmosphere } = world;
     const axis = scaled(planePole(rotation.pole), Math.sign(rotation.wRate));
     const tilt = angleBetween(axis, starOrbit);
     const spin = Math.abs(rotation.wRate);
     const capEdge = capEdgeOf({ temperature, atmosphere, sunlight, tilt, spin });
-    return { ...world, seed, ice: { ...world.ice, ...(capEdge === undefined ? {} : { capEdge }) } };
+    return { ...world, ice: { ...world.ice, ...(capEdge === undefined ? {} : { capEdge }) } };
   };
 
   // Every planet, moon and small body carries its list, empty if it has none (S16-9).
@@ -481,7 +485,11 @@ function convertBodies(ws: WorkingSystem): {
         );
     const planet = planetName(name, k + 1);
     const rings = ringsOf(b.id);
-    const world = worldOf(b.id, rotation, locked ? undefined : n);
+    const world = worldOf(
+      b.id,
+      { mu, radius: radius * EARTH_RADIUS_KM, rotation },
+      locked ? undefined : n,
+    );
     if (!world) throw new Error(`convertSystem: ${b.id} has no present day (stage 6)`);
     inputs.push({
       id: b.id,
@@ -530,7 +538,7 @@ function convertBodies(ws: WorkingSystem): {
       // Moons above the major-body mass only (S15-2).
       const motion = moonMotion(m, host.rotation!, d, host.mu + mu);
       const { i, lan } = host.orbit!;
-      const world = worldOf(m.id, motion.rotation, orbitPole(i, lan));
+      const world = worldOf(m.id, { mu, radius, rotation: motion.rotation }, orbitPole(i, lan));
       inputs.push({
         id: m.id,
         name,
