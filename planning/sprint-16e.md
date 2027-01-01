@@ -1,0 +1,520 @@
+# Sprint 16e — Real units, cached maps and the sensors view: detailed plan
+
+This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
+
+**Status:** planned, not started. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+
+**Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
+
+**In short:**
+
+- Maps hold what a world is (temperature and melt, not glow), and a browser test ties each shader to its TypeScript twin. The map looks as it does today.
+- The generator's record (bodies, summary, every body's history) moves down to `model/` and is read through one accessor. The generator learns three facts: a field's strength and axis, an ocean's salt, whether a world once melted.
+- Maps and the record are cached in IndexedDB. When a system is opened, all its maps are made in the background, with an indicator of progress.
+- A new pure layer, `model/sensing/`, holds the optics, the sensors and the eye. A new view, Sensors (S), replaces the map with the picture from a telescope carried by a ship.
+
+**Out of scope:**
+
+- the map's own rendering, but for the three small touches under [Render](#r-render-apprender);
+- a build step that makes systems ahead, and a fixed set of systems (after this sprint). Typed seeds work as now;
+- dust by physics (a sprint of its own);
+- radar, height and the other sensors of [evidence-and-instruments.md](notes/evidence-and-instruments.md) (sprints 19 to 21);
+- telescopes as ship parts, with mass, cost and limits on where they work. Their data is recorded here and not enforced;
+- pictures as saved observations, and exposures that take time to build up (sprint 17);
+- maps in more than three bands. A study only ([step 15](#steps));
+- glare from the star, background stars, ships as targets, smear from the carrier's own motion, charge spilling from saturated pixels, and a survey camera that takes the haze out;
+- maps larger than 2,048 × 1,024, and closer views.
+
+## Settled before the sprint
+
+The user's answers in the planning discussion. Once built, those marked with a number go in `docs/decisions.md`, from 688.
+
+**The sprint**
+
+| Question | Answer |
+| --- | --- |
+| Shape | One sprint: real units, then the cache, then the sensors view (S16e-1) |
+| The map | **Not worked on.** It keeps its look, its "every world lit alike" rule and the aurora stopgap (`AURORA_EXPOSURE`). The honest picture is the Sensors view's (S16e-2) |
+| Moved out | Dust by physics; the fixed set and the build step; radar and height; telescopes as parts |
+
+**Maps made ahead** (688)
+
+| Question | Answer |
+| --- | --- |
+| First stage | **A disk cache, filled in the background** when a system is opened. The build step comes later and fills the same store (S16e-3) |
+| Indicator | On screen, saying that maps are being made and how far along (S16e-4) |
+| Largest size | 2,048 × 1,024 stays (S16e-5) |
+| Limit | **The last 10 systems opened.** All of it is cleared when the generator's or the maps' version changes (S16e-6) |
+
+**The record and the generator** (689, replacing 636's "the history log is not saved"; 685 built)
+
+| Question | Answer |
+| --- | --- |
+| The record | In this sprint, as one step: types moved down, one accessor (S16e-7) |
+| New facts | A field's strength and axis, an ocean's salt, whether a world once melted: one step, one change of version (S16e-8) |
+
+**The sensors view** (690, 691)
+
+| Question | Answer |
+| --- | --- |
+| Where | A view of its own. The left sidebar stays, the map gives way to the picture, the right sidebar holds the telescope's controls (S16e-9) |
+| Ways in | A tab bar at the top, **M** for Map and **S** for Sensors; "View through telescope" on a body; a telescope button in the active ship's panel, to be judged when seen (S16e-10) |
+| Carrier and target | A ship carries the telescope. Clicking a ship in the left sidebar makes it the carrier; clicking a body points the telescope at it, at once. The telescope's target is apart from the navigation target, and starts as it. No "set as navigation target" button (S16e-11) |
+| The clock | Carries on at its rate. The timeline and time controls stay on screen (S16e-12) |
+| Telescopes | **A fixed list of named classes,** in `content/`: no custom sizes. Each records what it can do and what it needs (cold optics, its real field), for later costs and limits (S16e-13) |
+| Sensors | **The eye and the CCD are separate renderers,** to try both. Heat is a third sensor, on telescopes that are cold enough, and on a small close-range camera (S16e-14) |
+| Filters | **Three bands** for now, from the maps we have. More bands are explored on paper (S16e-15) |
+| The eye | Adapts over a finite time, in real seconds: 1 to 2 s to a brighter view, 10 to 15 s to a darker one, with a burnt-out or black view meanwhile (S16e-16) |
+| The CCD's picture | Shown at once, for an exposure ending now (S16e-17) |
+| Exposure | **Integration time and display stretch are two controls,** each automatic unless set, with a histogram (S16e-18) |
+| Smear | The telescope tracks perfectly. Only the world's turning smears a long exposure (S16e-19) |
+| Zoom | On both sensors. A new target fills about 60% of the view; in to a practical limit, out far enough for its moons. Mouse wheel to zoom, drag to pan (S16e-20) |
+| The CCD's pixels | **One sensor pixel is one pixel of the picture, at every zoom,** so zoom is optical and the grain follows it. No resolution is chosen. **To look at again when it comes up in building: the user is not settled on it** (S16e-21) |
+| Field | Not limited. The telescope's real field is drawn as a faint outline (S16e-22) |
+
+## The layers it touches
+
+| Area | Work | Needs |
+| --- | --- | --- |
+| **Interface** (step 1) | The record's types in `model/system/`; the telescope list's types in `content/`; the new layer `model/sensing/` and its public types; the heat map's type; the layer rule in `eslint.config.js` | |
+| **M. Surface model**, `model/surface/` | Heat as temperature and melt; slopes stored true | Interface |
+| **G. Generator**, `generation/systems/` | Gives up its record types; three new facts | Interface |
+| **N. Sensing**, `model/sensing/` (new) | Light in real units, optics, the CCD, the eye, stretch, framing | Interface |
+| **W. Store**, `app/store/` | The record's accessor; the disk cache; the background fill; the sensors view's state | Interface |
+| **R. Render**, `app/render/` | The map reads the heat map; a second renderer for the sensors view | Interface, M, N, W |
+| **U. UI**, `app/ui/` | The tab bar, the sensors view and its panel, the progress indicator | Interface, W |
+
+N is pure and can be built and tested before R and U exist. W's cache can be built before N.
+
+## Interface
+
+### The record, moved down (`model/system/record.ts`)
+
+`HistoryEntry`, `SystemSummary`, and the types they need (`BodyStateValues`, `InteriorHeat`, `LifeUnderIce`, `Melt` and so on) move from `generation/systems/types.ts` to `model/system/`. The generator imports them from there. No shape changes.
+
+```ts
+/** All the generator worked out about one system. Plain data, so it can be cached and, later, shipped as a file. */
+export interface SystemRecord {
+  seed: string;
+  /** `GENERATOR_VERSION` when it was made. */
+  generator: number;
+  summary: SystemSummary;
+  /** Per body, oldest first. Bodies that were removed are kept too. */
+  history: Readonly<Record<BodyId, readonly HistoryEntry[]>>;
+}
+```
+
+The bodies themselves are the world's `BodySystem`, as now: the record doesn't hold a second copy. `GeneratedSystem` becomes `{ system, record }`.
+
+Functions over the record live beside it (`recordFacts.ts`): `massLost(record)`, `interiorHeat(record, id)`, `lifeUnderIce(record, id)`, taken from `store/generatedHistory.ts`. Anything new that is worked out from the record goes here as a pure function, not on the save.
+
+### New facts on the world (`model/system/body.ts`)
+
+```ts
+interface WorldFacts {
+  // …
+  /** A working field (the trait `magnetic-field`): null without one. */
+  field: { /** At the surface, on the magnetic equator, tesla. */ strength: number;
+           /** The magnetic pole, in the body's own frame: its tilt from the spin axis and its longitude, rad. */
+           tilt: number; longitude: number } | null;
+  /** Whether the world was once molten all over (a magma ocean), and until when, years after the collapse. */
+  onceMolten: { until: number } | null;
+}
+// on the ocean facts (open or under ice):
+/** Dissolved salts, kg per kg of water. */
+salt: number;
+```
+
+The rules for each are to be sourced at step 5 (see [Generator](#g-generator-generationsystems)). `GENERATOR_VERSION` 15, `SAVE_VERSION` 9.
+
+### Heat, in place of glow (`model/surface/heat.ts`)
+
+```ts
+/** What the ground's heat is, not how it looks: for every world with a map of its own. */
+export interface HeatMap {
+  width: number; height: number;
+  /** Kelvin, a float16 per pixel. */
+  temperature: Uint16Array;
+  /** The share of each pixel that is melt, 0 to 255. */
+  melt: Uint8Array;
+}
+export const heatMap: (layers: SurfaceLayers) => HeatMap;
+/** What an eye makes of it: today's `glow.ts`, as a function of temperature and melt. The map's shader has its twin. */
+export const glowOf: (kelvin: number, melt: number) => [number, number, number];
+```
+
+`SurfacePixels.glow` becomes `heat: HeatMap | null`. It is made for every mapped world from level 1 up, not only hot ones, as the thermal sensor reads it. Slopes are stored at their true steepness (`slopes.ts`), and the shader doubles them, as the painter did.
+
+### Telescopes (`foundation/content/telescopes.ts`)
+
+```ts
+export type Cooling = 'warm' | 'passive' | 'active';
+export type SensorId = 'eye' | 'ccd' | 'thermal';
+export type FilterId = 'clear' | 'blue' | 'green' | 'red' | 'colour';
+
+export interface Telescope {
+  id: string; name: string;
+  /** Metres. */
+  aperture: number;
+  /** Recorded, not used by the picture: zoom stands in for it (S16e-21). */
+  focalRatio: number;
+  /** The real sensor's field, rad: drawn as an outline. */
+  field: { width: number; height: number };
+  cooling: Cooling;
+  /** Kelvin, in use. */
+  opticsTemperature: number;
+  /** The wavelengths its optics pass, metres. */
+  range: readonly [number, number];
+  sensors: readonly SensorId[];
+  /** What it is modelled on, and where its figures are from. */
+  source: string;
+}
+
+export interface Sensor {
+  id: SensorId; name: string;
+  range: readonly [number, number];
+  filters: readonly FilterId[];
+  /** Electrons per photon; electrons a pixel holds; electrons of noise per read; electrons per second in the dark. */
+  efficiency: number; fullWell: number; readNoise: number; dark: number;
+  /** The warmest optics it works behind, kelvin: recorded, and used only to say which telescopes carry it. */
+  needsBelow: number | null;
+}
+
+export interface Filter { id: FilterId; name: string; centre: number; width: number;
+  /** How much of each of the map's three bands it passes. */
+  bands: readonly [number, number, number] }
+
+export const TELESCOPES: readonly Telescope[];
+export const SENSORS: Readonly<Record<SensorId, Sensor>>;
+export const FILTERS: Readonly<Record<FilterId, Filter>>;
+```
+
+The list, with figures to check against sources when it is written:
+
+| Entry | Aperture | Sensors | Notable for |
+| --- | --- | --- | --- |
+| Close-range camera | 5 cm | CCD, thermal | From orbit; small enough to cool |
+| 100 mm refractor | 0.1 m | eye, CCD | The smallest telescope |
+| 0.4 m reflector | 0.4 m | eye, CCD | |
+| 1 m class | 1 m | eye, CCD | |
+| Hubble class | 2.4 m | eye, CCD | Narrow field, warm optics |
+| Roman class | 2.4 m | eye, CCD | Very wide field |
+| 6 m class | 6.5 m | eye, CCD, thermal | Cold optics |
+| 30 m class | 30 m | eye, CCD, thermal | The extravagant one |
+
+The eye is offered on every telescope, though a real space telescope has no eyepiece, so that both renderers can be tried everywhere.
+
+### Sensing (`model/sensing/`)
+
+A new layer in `model/`, after `surface/` and before `sim/`. It imports `math/`, `content/`, `system/` and `surface/`: no ships, so a viewer's place comes in as a plain vector. All of it is pure. Everything a shader does has its twin here.
+
+```ts
+// light.ts: light in real units
+/** The star's light on a body, W/m² in each of the map's three bands, by its temperature, luminosity and distance. */
+export const sunlight: (star: StarInfo, distance: number) => Bands;
+/** What a lit, matt surface sends back, W/m²/sr per band. */
+export const radiance: (reflectance: Bands, light: Bands, cosine: number) => Bands;
+/** What ground at a temperature gives off in a band (Planck), W/m²/sr. */
+export const thermalRadiance: (kelvin: number, range: readonly [number, number]) => number;
+/** All the light of a body too small to show a disc, by its phase: W/m² at the viewer. */
+export const pointFlux: (body: PointBody, light: Bands, phase: number, distance: number) => Bands;
+
+// optics.ts
+/** The finest detail, rad: 1.22 × wavelength ÷ aperture. */
+export const sharpness: (aperture: number, wavelength: number) => number;
+/** The blur to draw, as a Gaussian's width in pixels of the picture. */
+export const blurPixels: (telescope: Telescope, wavelength: number, view: View) => number;
+
+// framing.ts
+export interface View { /** The angle the picture's height covers, rad. */ field: number; /** Pan from the target, rad. */ offset: [number, number] }
+export const defaultField: (angularDiameter: number) => number; // the target at 60% of the height
+export const fieldLimits: (telescope: Telescope, sensor: Sensor, target: TargetSize) => { min: number; max: number };
+export const zoomBy: (view: View, steps: number, limits) => View;
+
+// ccd.ts
+export interface Exposure { /** Seconds of game time. */ seconds: number }
+/** Electrons a pixel collects from a radiance: by the aperture's area, the sky a pixel covers, the time and the band. */
+export const electrons: (radiance: number, telescope: Telescope, sensor: Sensor, pixelAngle: number, exposure: Exposure, filter: Filter) => number;
+/** The spread of the count: photon noise, read noise and dark current together. */
+export const noiseOf: (electrons: number, sensor: Sensor, exposure: Exposure) => number;
+/** The time that puts the brightest part just under saturation. */
+export const autoExposure: (brightest: number, …) => Exposure;
+/** How far the world turns in an exposure, in pixels at the disc's centre. */
+export const smearPixels: (spin: number, exposure: Exposure, view: View, angularDiameter: number) => number;
+
+// stretch.ts
+export interface Stretch { black: number; white: number; curve: 'linear' | 'log' }
+export const autoStretch: (histogram: Histogram) => Stretch;
+export const shown: (value: number, stretch: Stretch) => number;
+export const histogramOf: (values: ArrayLike<number>, fullWell: number) => Histogram;
+
+// eye.ts
+export interface EyeState { /** The light it is used to, cd/m². */ adapted: number }
+/** One step of adaptation, in real seconds: fast to brighter (`BRIGHTEN`, 1.5 s), slow to darker (`DARKEN`, 12 s). */
+export const adapt: (state: EyeState, seen: number, seconds: number) => EyeState;
+/** What it shows of a light: burnt out far above what it is used to, black far below. */
+export const response: (luminance: number, state: EyeState) => number;
+/** How much colour is left in dim light, 0 to 1, and how much sharpness. */
+export const colourLeft: (luminance: number) => number;
+/** How an eyepiece's magnification dims an object with a disc. */
+export const eyepieceBrightness: (aperture: number, magnification: number) => number;
+```
+
+### The sensors view's state (`app/store/useSensors.ts`)
+
+```ts
+export interface SensorsState {
+  carrier: ShipId | null;        // starts as the active ship
+  target: BodyId | null;         // starts as the carrier's navigation target, else the body it orbits
+  telescope: string; sensor: SensorId; filter: FilterId;
+  view: View;
+  exposure: 'auto' | Exposure;
+  stretch: 'auto' | Stretch;
+}
+```
+
+Not saved, as the selection is. Dropped on a load or a new game. `useView` gains `mainView: 'map' | 'sensors'`.
+
+## M. Surface model (`model/surface/`)
+
+- `glow.ts` becomes `heat.ts`: the layers' temperature and melt are stored as they are, and `glowOf` holds what used to be painted in.
+- `slopes.ts` stores true slopes.
+- `SURFACE_VERSION` 22. The colour map doesn't change.
+- The other places where what a world is and how it looks still mix ([world-rendering.md](../docs/guides/world-rendering.md), section 20) are left: clouds as brightness, the make-up's looks, aurorae as red, green and blue. The sensors view reads them as the map does.
+
+## G. Generator (`generation/systems/`)
+
+- Imports the record's types from `model/system/`. `generateSystem` returns `{ system, record }`.
+- **Field strength and axis,** for every world with the trait `magnetic-field`, giants under hydrogen too. By a published scaling law from the heat flowing out of the core and the core's size; the axis's tilt from a small spread round the spin axis, larger for ice giants. Which law is settled at step 5, with its source, and checked against the Earth, Mercury, Ganymede, Jupiter and Uranus in the analogues test.
+- **An ocean's salt,** from how much rock the water has met and how much of the ocean has gone (lost to space, or frozen out), for open seas and seas under ice.
+- **Once molten,** from what the history already holds: a giant impact, the heat of forming for a large enough world, or tides.
+- No other fact of any seed changes: the fixture's other fields are compared before and after.
+- `aurora.ts` keeps its own poles if the stored axis would move the aurorae on the map (S16e-2): see [Open questions](#open-questions).
+
+## N. Sensing (`model/sensing/`)
+
+As the interface above. Rules worth stating:
+
+- **Real units throughout.** Light is W/m² per band, or cd/m² where an eye is meant. No constant is set for looks.
+- **A sensor reads the true world and loses some of it:** to the optics' blur, to noise, to saturation.
+- **The three bands** are the colour map's red, green and blue, read as reflectance in bands near r′, g′ and a blue one. `clear` is their sum. `colour` is three exposures shown as red, green and blue.
+- **The eye and the CCD share the light and the optics, and nothing after.**
+- **Zoom costs light on both** (S16e-21): a pixel that covers a quarter of the sky collects a quarter of the light. On the CCD that is grain; on the eye, dimness.
+- **The eye's zoom** is an eyepiece. Below the magnification where the beam leaving it is wider than the pupil (the aperture ÷ 7 mm), zooming out makes nothing brighter.
+- **The practical limit of zoom** is where the blur is `FINEST_PX` (4) pixels wide. The far limit takes in the target's outermost major moon (`camera/framing.ts` has that rule already), or 10 times the target's width.
+
+## W. Store (`app/store/`)
+
+### The record (`systemRecord.ts`, replacing `generatedHistory.ts`)
+
+- `useSystemRecord()` gives `{ status: 'none' }`, `{ status: 'changed', saved, current }` or `{ status: 'ready', record }`.
+- A new game keeps the record that made its world. A load reads it from the cache, or else runs the generator again on the seed. If that takes over 50 ms it runs in the job worker.
+- A save from another `GENERATOR_VERSION` has no record (`changed`), as today: the world still loads and draws.
+- The developer setting gates only what the inspector shows.
+
+### The disk cache (`surfaceDb.ts`, `surfaceCache.ts`)
+
+A database of its own in IndexedDB, beside the saves'.
+
+| Store | Key | Holds |
+| --- | --- | --- |
+| `systems` | seed | when last opened, bytes, the record as JSON, and the versions it was made by |
+| `maps` | `surfaceKey` (the hash of a world's input and `SURFACE_VERSION`, which exists), level, and `ground` or `clouds` | the seed, and each layer as bytes, packed |
+
+- **Read-through:** `requestSurface` looks in memory, then on disk, then makes the map and writes it.
+- **Versions:** on opening the database, everything made by another `GENERATOR_VERSION` or `SURFACE_VERSION` is deleted.
+- **Limit:** opening an eleventh system deletes the least recently opened one's maps and record.
+- **Failures** (no IndexedDB, quota) are results, never throws: the game carries on making maps live, and says so once in the console.
+- **Packing** is chosen by step 6's measurements. A canvas can't be used to write PNG or WebP without care, as it multiplies colour by alpha and the maps' alpha is the water mask. The first candidate is the raw bytes, each row as its difference from the last, through the browser's `CompressionStream`, in the worker.
+
+### The background fill (`surfaceFill.ts`)
+
+- When a generated game is opened with Surface detail on Standard or High, every mapped world's maps are queued: all of level 0, then level 1, then level 2 (High only), ground and clouds, the largest worlds first. Each is skipped if the disk has it.
+- A map asked for by the view goes ahead of the fill, as now.
+- Level 2 maps made by the fill go to disk and not into memory, which keeps only the last two asked for, as now.
+- The surface runner becomes a pool: `min(3, hardwareConcurrency − 2)` workers, and at least 1.
+- `useSurfaceFill()` gives `{ worlds: { done, total }, maps: { done, total }, running }`.
+- A load or a new game stops it.
+
+## R. Render (`app/render/`)
+
+### The map: three touches only
+
+1. `glowMaterial.ts` reads the heat map and makes the glow in the shader, with `glowOf`'s twin. The slopes' doubling moves into the shader.
+2. Maps arrive from the cache.
+3. Nothing else. A comparison of pixels before and after (see [Tests](#tests)) holds it to that.
+
+### The sensors view (`app/render/sensor/`)
+
+A renderer of its own (`SensorRenderer.ts`), hosted by `SensorScene.tsx`, with its own three.js scene. It shares `surfaceTextures.ts` and the material code with the map through options, never by changing what the map draws.
+
+Each frame, on a fixed grid (`SENSOR_GRID`, 1,024 pixels high, whatever the screen's density, so pictures and tests are the same everywhere):
+
+1. **Scene, in real units.** The bodies in the field are drawn from the carrier's place into a half-float target, as radiance per band: the target, its moons and whatever lies along the line of sight, so a planet in the way hides the target. Sunlight is true for each body's distance and star. Clouds, air, rings and aurorae are drawn by the map's materials with real units switched on and no film curve. A body under a pixel or so across is a point of the right brightness (`pointFlux`). Bodies are drawn far to near, each with its own depth range.
+2. **Smear.** If `smearPixels` is over half a pixel, the scene is drawn at up to 8 moments across the exposure and averaged.
+3. **Optics.** A blur of `blurPixels` for the band.
+4. **Sensor.**
+   - *CCD and thermal:* radiance to electrons, noise from a hash of the pixel and the frame, clipped at the full well.
+   - *Eye:* the eyepiece's dimming, then `response` at the present adaptation, with colour and sharpness lost in dim light.
+5. **Shown.** The stretch; one band in grey, or three as colour; heat as temperature on a colour scale.
+
+A small copy of the sensor's picture is read back a few times a second for the histogram, the automatic exposure and stretch, and the eye's adaptation.
+
+The thermal sensor reads the heat map, by Planck's law over its band. A body without one (minor bodies, the real planets) is at one temperature all over, its world's.
+
+The grain is drawn afresh when the picture changes and holds still while the clock is stopped: see [Open questions](#open-questions).
+
+`debugHandle.ts` gains `sensors()`: the state, the values of a few named pixels at each stage, and the histogram.
+
+## U. UI (`app/ui/`)
+
+- **`layout/TopBar.tsx`:** a tab bar, Map and Sensors. Sensors is disabled with no ships, with the reason as its title.
+- **`keymap.ts`:** `M` and `S`, in every view. Keys marked `when: 'map'` do nothing in the sensors view. Esc there returns to the map once nothing else is open.
+- **`layout/AppShell.tsx`:** in the sensors view, `SensorView` takes the map's place and `SensorPanel` the inspector's. The left sidebar, the top bar and the timeline stay.
+- **`sensors/SensorView.tsx`:** hosts the scene; the wheel zooms, a drag pans, a double click recentres; the field's outline; the target's name, its distance and the finest detail in km; a legend in kelvin for heat.
+- **`sensors/SensorPanel.tsx`**, its words and rules in the pure `sensorText.ts`:
+  - Telescope (the list), Sensor (those it carries; others greyed, with the reason), Filter;
+  - Zoom, as the field's width and, for the eye, the magnification;
+  - Integration: Auto, or a time (CCD and thermal);
+  - Stretch: Auto, or black and white points and the curve; the histogram, with the saturation line;
+  - Facts: aperture, finest detail at the target, how the optics are kept cold, its real field.
+- **`layout/LeftSidebar.tsx` and its lists:** in the sensors view a click on a body sets the target, and a click on a ship the carrier. The map's selection, focus and camera are untouched.
+- **Ways in:** "View through telescope" in a body's context menu (`contextItems.ts`) and its inspector; a telescope button in `ActiveShipPanel`.
+- **`map/SurfaceProgress.tsx`:** "Making maps: 5 of 14 worlds" and a thin bar, in a corner of the map and of the sensors view, gone when done. A `progressbar` for screen readers.
+- **Shortcuts sheet and `docs/interface.md`:** the new keys and the new screen.
+
+## Files
+
+| New | |
+| --- | --- |
+| `src/model/system/record.ts`, `recordFacts.ts` | The record and functions over it |
+| `src/model/surface/heat.ts` | In place of `glow.ts` |
+| `src/foundation/content/telescopes.ts` | Telescopes, sensors, filters |
+| `src/model/sensing/` | `light.ts`, `optics.ts`, `framing.ts`, `ccd.ts`, `stretch.ts`, `eye.ts`, `index.ts`, `CLAUDE.md` |
+| `src/app/store/systemRecord.ts`, `surfaceDb.ts`, `surfaceCache.ts`, `surfaceFill.ts`, `useSensors.ts` | |
+| `src/app/render/sensor/` | `SensorRenderer.ts`, `SensorScene.tsx`, `sensorPasses.ts` (the shaders), `sensorBodies.ts`, `pointSource.ts` |
+| `src/app/ui/sensors/` | `SensorView.tsx`, `SensorPanel.tsx`, `Histogram.tsx`, `sensorText.ts` |
+| `src/app/ui/map/SurfaceProgress.tsx` | |
+| `test/smoke/shaders.mjs`, `sensors.mjs`, `cache.mjs` | |
+| `planning/notes/16e-sizes.md`, `16e-bands.md` | Step 6's measurements; step 15's study |
+
+| Changed | |
+| --- | --- |
+| `eslint.config.js` | The new layer |
+| `src/generation/systems/types.ts`, `generate.ts`, the present-day step | Types moved; three facts |
+| `src/model/system/body.ts`, `src/gameplay/game/save.ts` | New facts; `SAVE_VERSION` 9 and its migration |
+| `src/model/surface/slopes.ts`, `version.ts`; `src/app/store/surfaceJob.ts`, `surfaces.ts`, `jobs.ts` | Heat, true slopes, the cache, the pool |
+| `src/app/render/glowMaterial.ts`, `surfaceTextures.ts`, `exposure.ts`, the materials that gain a real-units option | |
+| `src/app/store/useView.ts`; `src/app/ui/layout/`, `keymap.ts`, `panels/`, `menu/ShortcutsSheet.tsx` | The tab bar and the ways in |
+| `src/app/store/generatedHistory.ts` | Removed |
+
+## Steps
+
+Each step ends with `npm test`, `npm run lint`, `npm run build` and `npm run format:check` passing, and `npm run smoke` where something visible changed.
+
+1. **Interface.** The types above, the new layer's rule, empty modules with their signatures. Telescopes' figures sourced.
+2. **The shader test.** `shaders.mjs`: each shader function that has a TypeScript twin (`bodyLight`, `twilight`, the glow, the aurora's sum) draws a few known inputs, and the pixels are compared with the twin's values. Before anything else changes, so it also records the map as it is: the pixel hashes of six worlds close up, as `screens.mjs` poses them.
+3. **Heat and true slopes.** The map's pixels are compared with step 2's.
+4. **The record.** Types moved, the accessor, `generatedHistory.ts` gone, the history view and the browser reading the record.
+5. **The three facts.** Rules sourced and written; analogues; fixture; versions; the inspector's World section shows them; `generator.md`.
+6. **Measure.** For six systems: the bytes of every layer at each level, raw and by each way of packing, the time to pack and unpack, and the time to fill a system with 1, 2 and 3 workers. Written up in `16e-sizes.md`. The packing and the worker count are chosen from it.
+7. **The disk cache.** Read-through, versions, the limit of 10, the record beside the maps.
+8. **The background fill and its indicator.**
+   - **Look 1, with the user:** a system opened twice; the indicator; the map unchanged; the sizes. A fair place to close the sprint and open another, if the rest looks too large.
+9. **`model/sensing/`,** with its tests. No drawing.
+10. **The sensors view's shell.** The tab bar and keys, the layout, the state, the left sidebar's clicks, the panel's controls, the ways in. The picture is a placeholder.
+11. **The CCD.** The scene in real units, points, what is in the way; blur, electrons, noise, saturation; stretch, histogram, automatic exposure; zoom, pan and the outline.
+12. **The eye.** The eyepiece, adaptation, the loss of colour and sharpness.
+13. **Filters and heat.** The three bands and colour; the thermal sensor, its scale and legend.
+14. **Smear.**
+    - **Look 2, with the user:** the sensors view. Here the CCD's resolution (S16e-21) is looked at again.
+15. **More bands: a study.** What u′, i′, z′ and the methane band would show on our worlds, what each ground and gas needs, where measured spectra are, and what it adds to the maps' size. On paper only.
+16. **Docs and the whole suite.** Decisions 688 on; `features.md`, `interface.md`, `architecture.md` (the new layer, the cache, the second renderer); both living guides; each touched layer's `CLAUDE.md`; the root `CLAUDE.md`; the sprint list. A closing look.
+
+If the sprint runs long, what goes first, in order: smear, the eye's loss of colour, panning, the thermal sensor.
+
+## Tests
+
+**Unit (`npm test`)**
+
+- `record`: `generateSystem`'s record is plain data and survives JSON; `recordFacts` gives what `generatedHistory.ts` gave, for the same seeds.
+- The three facts: analogues within stated ranges (the Earth's field about 30 µT, Jupiter's some 400 µT, none for Venus and Mars; the Earth's sea about 35 g/kg; the Moon and the Earth once molten). No other fixture value changes.
+- Save migration from 8 to 9.
+- `heat`: temperature and melt match the layers; `glowOf` gives the old glow's colours for a table of values.
+- `light`: the Sun at 1 AU gives 1,361 W/m² in all, and its share in each band; the inverse square; `pointFlux` of a full Lambert sphere against the known formula, and the Moon's brightness from the Earth.
+- `optics`: Hubble at 550 nm resolves 0.05″.
+- `framing`: the default, both limits, a target with and without moons; zoom never leaves the limits.
+- `ccd`: electrons scale with area, time and the square of the pixel's angle; noise is the root of the count when photons rule; `autoExposure` lands the brightest pixel at `AUTO_FILL` of the well; `smearPixels` for a 10-hour day.
+- `stretch`: black and white points, both curves, the automatic one on a two-peaked histogram (a crescent and its night side).
+- `eye`: `adapt` reaches 90% of a brighter level within 2 s and of a darker one within 15 s; it doesn't depend on the step's length; `response` is burnt out and black at the right ratios; colour is gone below the stated level; `eyepieceBrightness` falls as the square of magnification and is level below the pupil's limit.
+- `surfaceCache` with a fake database: read-through, a miss on a changed version, the eleventh system evicts the first, a failing database falls back to making maps.
+- `surfaceFill`: the order, what is skipped, progress, stopping on a new game.
+- `sensorText`: every control's words; a sensor the telescope lacks gives its reason.
+- Components (jsdom): the tab bar and keys; the shell's swap; the left sidebar's clicks in each view; `SurfaceProgress`.
+
+**Browser (`npm run smoke`)**
+
+- `shaders.mjs`: the twins, as step 2, and each new sensor pass against `model/sensing/`.
+- `cache.mjs`: a generated system opened, filled, reloaded: the second time no map is made (`surfaces()` counts them), and the pixel hashes are the same. A version change clears the store.
+- `sensors.mjs`: S and M; a body clicked becomes the target; a known world through each telescope, with the blur's width measured from the picture; a crescent at a short and a long exposure (the night side dark, then shown, and the crescent saturated); the eye burnt out and settling within 2 s; a moon's planet in the way hides it; the histogram's counts. The map's selection and camera are as they were on return.
+- `surfaces.mjs`, `generated.mjs`: as now, passing without changes to what they expect of the map.
+- `screens.mjs` gains the sensors view: three worlds through three telescopes.
+
+**Timing (`npm run perf`, `npm run smoke:perf`)**
+
+- The largest map's limit of 5 s, which `continental` fails today, becomes a limit on filling a whole system, set from step 6.
+- The sensors view's frame time on software rendering and on a GPU, reported by `perf.mjs` with a flag.
+
+## Done when
+
+- Opening a generated system a second time, after a reload, draws every world's own map with none made again.
+- While maps are being made, the indicator says so and how far along; the game can be played meanwhile.
+- The cache holds at most 10 systems, and a change of `GENERATOR_VERSION` or `SURFACE_VERSION` empties it.
+- The map's pictures of generated worlds match those from before the sprint, pixel for pixel but for rounding.
+- Any code in `model/` or above can read a system's whole record, and a world's field strength and axis, its ocean's salt and whether it once melted are on the world and in the save.
+- In the Sensors view, for a ship and a body:
+  - a larger telescope shows finer detail, and the blur measured in the picture is what the optics give;
+  - a far world is dim or a point, and a body in the way hides it;
+  - on the CCD a longer integration cuts the grain and then saturates the bright parts; zooming in adds grain; a crescent and its night side can each be exposed for, and a fast-turning world smears;
+  - the eye is burnt out for a second or two on turning to a bright world and blind for some ten seconds on turning to a dark one, and sees faint worlds in grey;
+  - heat shows lava and a warm world's temperature on a scale in kelvin, on the telescopes that carry the sensor.
+- M and S switch views, and the map is as it was left.
+- The whole suite passes, and the docs and guides are up to date.
+
+## Risks
+
+- **It is a large sprint.** Look 1 is placed where it can be closed with the cache done and the sensors view left for the next.
+- **Two renderers can drift apart.** The sensors view uses the map's materials through options, and `shaders.mjs` covers both.
+- **Half-float targets and textures** on software rendering and integrated graphics. Step 11 checks them first; the fallback is 8 bits on a logarithmic scale.
+- **Sizes.** If a system doesn't fit in some tens of megabytes, step 6 says so before the cache is built, and the limit of 10 or level 2 on disk is put to the user again.
+- **Memory with three workers** each holding a level 2 map's layers. Step 6 measures it.
+- **Keeping the map unchanged** while its stored heat and slopes change. Step 2's hashes are the guard.
+- **The field's scaling law** may not fit both rocky worlds and giants. If not, two laws, each with its source.
+- **The eye on a very large telescope** can't zoom far out (its least useful magnification is the aperture ÷ 7 mm). See below.
+
+## Open questions
+
+Each has the answer the plan assumes. The user may change any of them.
+
+1. **Is the carrier the active ship (★)?** Assumed: the carrier starts as the active ship, and clicking a ship in the Sensors view changes only the carrier, so the map's ★ is as it was left. The other way is that they are one and the same.
+2. **Surface detail on Standard:** does the fill make levels 0 and 1 for it, as assumed, or nothing?
+3. **The grain:** still while the clock is stopped and redrawn as it runs, as assumed, or always shimmering?
+4. **The real Solar System in the Sensors view:** it works, with its photographs read as reflectance and one temperature per body. No work on its looks, as decided at sprint 16d.
+5. **The eye on the 6 m and 30 m classes** can't take in a planet's moons, by the physics of eyepieces. Assumed: zooming out further is allowed and just gets no brighter.
+6. **Aurorae and the stored field axis.** If using it would move the aurorae on the map, they keep their present poles until the map is next worked on.
+7. **The thermal sensor on the 30 m class:** assumed yes, as the giant ground telescopes carry one.
+8. **The CCD's resolution** (S16e-21), to be looked at again at look 2.
+
+## Later work
+
+Noted in the discussion, and not for this sprint:
+
+- **Telescopes as ship modules:** each ship owning particular telescopes, chosen among in the Sensors view; the left sidebar there perhaps becoming a list of telescopes or sensors.
+- **Costs and limits from the recorded data:** a sunshield's and a cooler's mass and power, which way it may point from the star, places too warm to work, time to cool down, coolant that runs out; the real field enforced.
+- **Exposures that take game time,** and pictures kept as observations (sprint 17).
+- **More bands** (step 15's study), and the sensors that aren't telescopes.
+- **The build step and the fixed set of systems,** filling the same cache ahead of time.
+
+## Build notes
+
+None yet.

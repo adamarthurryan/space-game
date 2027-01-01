@@ -4,7 +4,7 @@ This breaks [milestone 2](milestones.md#2-discovery-generated-systems-and-explor
 
 Numbering continues from milestone 1, at **13**, because code comments cite decisions as `S<sprint>-<n>` and a second sprint 1 would make them ambiguous.
 
-**How sure this is.** Sprints 13 to 16d are complete; 16d (generated surfaces, [sprint-16d.md](sprint-16d.md)) was added during sprint 15, as 16b was. Next is 16e (pre-rendered systems, cameras and sensors), of which there is only an outline: its planning starts with a discussion with the user. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
+**How sure this is.** Sprints 13 to 16d are complete; 16d (generated surfaces, [sprint-16d.md](sprint-16d.md)) was added during sprint 15, as 16b was. Next is 16e (real units, cached maps and the sensors view), planned in [sprint-16e.md](sprint-16e.md) after a discussion with the user, and not started. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
 
 ## At a glance
 
@@ -18,7 +18,7 @@ Numbering continues from milestone 1, at **13**, because code comments cite deci
 | 16b | Wide binaries and red giants | Meet systems with a distant second star, or round a swollen old one |
 | 16c | Body-level diversity | Find worlds and moons with characters of their own |
 | 16d | Generated surfaces | See each world's history on its face |
-| 16e (outline) | Pre-rendered systems, cameras and sensors | Open a system with no wait, and see it through different cameras |
+| 16e (planned) | Real units, cached maps and the sensors view | Open a system a second time with no wait, and see a world through a ship's telescope, by eye or by CCD |
 | **Part B: exploring them** | | |
 | 17 | The known world | Start a system in partial ignorance |
 | 18 | The arrival | Fly the mothership in, and capture or be lost |
@@ -191,17 +191,20 @@ Detailed plan: [sprint-16d.md](sprint-16d.md), which settles the method (maps) a
 
 **Why here:** after sprints 16, 16b and 16c, every fact a surface shows (history, deposits and their clues, the new kinds of star, and each body's own character) exists, and the checkpoint has looked at many systems. Before sprint 17, so that one knowledge refactor can decide what of a surface is known.
 
-### Sprint 16e — Pre-rendered systems, cameras and sensors (outline only)
+### Sprint 16e — Real units, cached maps and the sensors view
 
-Added at sprint 16d's closing look; the number is provisional. Goals, what is decided, findings and questions: [handoff-16e.md](notes/handoff-16e.md).
+Added at sprint 16d's closing look, and planned with the user on 1 January 2027: [sprint-16e.md](sprint-16e.md). The outline it started from is [handoff-16e.md](notes/handoff-16e.md).
 
-**Goal:** a fixed set of interesting systems whose maps are made ahead and load at once, with the whole generation record in the game; and pictures that come from a camera (the human eye, or instruments with their own wavelengths and exposure).
+**Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
-**Planning starts in a new thread, with a discussion with the user of which features and functions are wanted.** No plan is written before that.
+- **Real units:** maps hold temperature and melt, not glow; a browser test ties each shader to its TypeScript twin. The map's look doesn't change.
+- **The record:** its types move down to `model/`, with one accessor. The generator learns a field's strength and axis, an ocean's salt, and whether a world once melted.
+- **The cache:** maps and record in IndexedDB, for the last 10 systems; a background fill with a progress indicator.
+- **The sensors view** (S): a fixed list of telescopes, the eye with its adaptation, a CCD with integration time, stretch and a histogram, three filters, a thermal sensor, zoom and pan.
 
----
+**Moved out of the outline:** the fixed set of systems and a build step that makes them ahead (next, filling the same cache); dust by physics (a sprint of its own); radar, height and the other sensors (sprints 19 to 21); telescopes as ship parts with costs and limits.
 
-## Part B: exploring them
+**Done when:** a system opened a second time draws with no map made again; the map looks as before; and through a telescope a larger mirror shows finer detail, a longer exposure trades grain for saturation and smear, and the eye takes time to adapt.
 
 ### Sprint 17 — The known world
 

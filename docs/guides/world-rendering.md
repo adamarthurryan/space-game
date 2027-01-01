@@ -504,7 +504,7 @@ What is already apart: heights, materials, temperature and melt are physical val
 
 ## 22. Planned and discussed
 
-From [16d-questions.md](../../planning/notes/16d-questions.md) and [handoff-16e.md](../../planning/notes/handoff-16e.md), where the reasons are.
+From [16d-questions.md](../../planning/notes/16d-questions.md) and [handoff-16e.md](../../planning/notes/handoff-16e.md), where the reasons are. The next sprint's plan, [sprint-16e.md](../../planning/sprint-16e.md), says which of these it builds.
 
 ### Decided
 

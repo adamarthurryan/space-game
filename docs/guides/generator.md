@@ -435,7 +435,7 @@ Sprint 16c is complete ([sprint-16c.md](../../planning/sprint-16c.md)). What it 
 
 ### Decided at sprint 16d's closing look, for the next sprint
 
-From [16d-questions.md](../../planning/notes/16d-questions.md); the next sprint's outline is [handoff-16e.md](../../planning/notes/handoff-16e.md). None of it is built yet.
+From [16d-questions.md](../../planning/notes/16d-questions.md); the next sprint's plan is [sprint-16e.md](../../planning/sprint-16e.md), from the outline [handoff-16e.md](../../planning/notes/handoff-16e.md). None of it is built yet.
 
 - **The generator works out each magnetic field's strength and axis:** how far it leans from the spin, and which way. Now a world only has the `magnetic-field` trait or not, and the surface layer works out a strength and draws a lean from the seed (`fieldStrength`, `dipoleOf` in `model/surface/aurora.ts`).
 - **Also under hydrogen.** Sub-Neptunes' and Hycean worlds' fields go by size, inner heat and spin like any other's; some may have almost none. No sub-Neptune's field has been measured, so this is an informed estimate. Now all are taken to have one.

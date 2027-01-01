@@ -1,6 +1,8 @@
 # Outline: the next sprint, pre-rendered systems and cameras
 
-An outline of goals for the sprint after 16d, provisionally **16e**. Written on 31 December 2026 from the closing look's talk with the user. **It is not a plan.** Planning starts in a new thread, and starts with a discussion with the user of which features and functions are wanted. Don't write the sprint plan or build before that.
+An outline of goals for the sprint after 16d, provisionally **16e**. Written on 31 December 2026 from the closing look's talk with the user. **It is not a plan.**
+
+**Since planned** (1 January 2027): the discussion was held and the plan is [sprint-16e.md](../sprint-16e.md), which is what to build from. Where the two differ the plan is right: the fixed set of systems, the build step, dust by physics, radar and height were moved out, and a disk cache, a Sensors view and telescopes came in. This outline is kept for its findings and its list of loose ends.
 
 What the user has decided is marked **Decided**; the rest is ideas, findings and open questions. The full record is under "Answers from the closing look" in [16d-questions.md](16d-questions.md).
 

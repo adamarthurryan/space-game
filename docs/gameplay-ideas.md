@@ -134,6 +134,12 @@ _Ways to fill the gaps:_ work out fine detail for a place only when it is survey
   - _From the user, December 2026:_ future sprints will show the same worlds in different ways and under different assumptions: a CCD or the human eye; radio, microwave and infrared; bandpass filters; different exposures. So keep what a world is (layers, make-up, temperatures, sky) apart from how it is seen (colours, white balance, exposure, glow), and don't trade either for speed.
   - _From the user, December 2026:_ worlds may later be drawn from closer and in more detail, so features stay defined on the globe itself and not by a map's size; and clouds may one day move, so they stay apart from the ground, with their winds and rules usable on their own.
 
+- _Ideas from planning sprint 16e_ (the user's, 1 January 2027; none scheduled, see "Later work" in [sprint-16e.md](../planning/sprint-16e.md)):
+  - ships own particular telescopes and instrument packages, chosen among in the Sensors view; its left sidebar may become a list of telescopes or sensors;
+  - what a telescope needs becomes its cost and its limits: cold optics mean a sunshield or a cooler, limits on which way it may point from the star, time to cool down;
+  - a CCD exposure that takes game time to build up, and is kept as an observation;
+  - more bands than three (u′, i′, z′, a methane band), each showing something the eye doesn't.
+
 ## Landing and surface operations
 
 - _Idea:_ each site has its own geology and resources.
