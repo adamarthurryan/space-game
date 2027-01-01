@@ -269,3 +269,15 @@ Claude's replies to the answers above, 1 January 2027, after reading the code. S
 - **The zoom that jumps between sensors** was built so: each telescope and sensor remembers its own view. *Change:* one view for each ship, shared by all, held within what the sensor in use allows and restored after.
 - **What shadows cost.** Each body drawn checks the few others that can stand between it and its star, and dims by how much of the star they cover. That is a little arithmetic for each pixel, so drawing should hardly slow (not measured). The work is in the code: ground, clouds, air and rings each need it. In heat, the ground must also cool and warm again.
 - **Water vapour and CO₂ in heat need no new maps.** Each world already has its gases and their pressure, and how hot its air is at each height can be worked out from them. So the air gets its own temperature, apart from the ground's. Weather can use the cloud maps. A giant's belts need to be told apart in its map. *Suggestion:* look at these in step 15's study, and build them later.
+
+### Decided by the user, 1 January 2027
+
+All seven are settled. Where they differ from the suggestions, this holds.
+
+1. **Mosaics:** at most about 200 frames, which is as far out as the cameras zoom.
+2. **A shortest exposure for each sensor,** with dark filters put in when it is still too long.
+3. **Exposures take game time.** A finished one stays, with a "Repeat" switch. **A long exposure is a stack of shorter subframes, and a colour picture's filters take turns from one subframe to the next,** so that all colours fill in together.
+4. **A Webb class is added. An 8 m telescope for visible light, like Gemini, takes the place of the 6 m class.**
+5. **Shadows and eclipses:** for light in this sprint, for heat later.
+6. **The sprint is split:** 16e finishes the sensors view; 16f has the map, the climate, the Solar System and the telescope review.
+7. **The map's reference pictures may be recorded anew** for the aurora and climate fixes of 16f, with pictures from before and after shown to the user first. Until then the map stays as it is.

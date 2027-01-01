@@ -206,6 +206,19 @@ Added at sprint 16d's closing look, and planned with the user on 1 January 2027:
 
 **Done when:** a system opened a second time draws with no map made again; the map looks as before; and through a telescope a larger mirror shows finer detail, a longer exposure trades grain for saturation and smear, and the eye takes time to adapt.
 
+### Sprint 16f — Climate, the map and the real worlds
+
+Split off from sprint 16e at its look 2 (1 January 2027; [16e-questions.md](notes/16e-questions.md)). To be planned in detail when 16e closes.
+
+**Goal:** the map, the ice and the sensors all read one truth about how warm a world is, and what 16e found wrong is put right.
+
+- **The climate in the model:** `climateOf` is put right for worlds without air, whose hot side is too hot. The day's course moves from `model/sensing/` down to the world's model, with the real planets in it. Check first that the generator's facts for ice agree.
+- **Frost in heat:** ground gets no colder than where its air freezes out. White frost by season on the map is for later.
+- **The map's aurorae:** at their true light, and by the generator's stored field strength.
+- **The real Solar System:** Saturn's B ring.
+- **The review of the telescopes:** every class and its definition, the 30 m class's eye and its cold.
+- **The map's reference pictures** in `test/smoke/shaders/` are recorded anew, once the user has seen pictures from before and after.
+
 ### Sprint 17 — The known world
 
 **Goal:** the player sees only what they could know.

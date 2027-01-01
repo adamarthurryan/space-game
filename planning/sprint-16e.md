@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** steps 1 to 14 of 16 are built, with a step 11b added (the halo), and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Next is look 2 with the user, whose questions and issues are in [16e-questions.md](notes/16e-questions.md), and then steps 15 and 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** steps 1 to 14 of 16 are built, with a step 11b added (the halo), and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Look 2 was held the same day: its questions and answers are in [16e-questions.md](notes/16e-questions.md). Next are steps [14a to 14e](#after-look-2), which it added, and then steps 15 and 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -458,8 +458,59 @@ Each step ends with `npm test`, `npm run lint`, `npm run build` and `npm run for
 13. **Filters and heat.** The three bands, colour and its balance; the thermal sensor, its scale and legend.
 14. **Smear.**
     - **Look 2, with the user:** the sensors view. Here the CCD's resolution (S16e-21) is looked at again.
+    - **Held on 1 January 2027.** The answers are in [16e-questions.md](notes/16e-questions.md), and added steps 14a to 14e. Their details are under [After look 2](#after-look-2).
+    - **14a. Mends from look 2.** The haze's gap, the zoom, the eye, the ship's own motion.
+    - **14b. Real pixels, and the telescopes.** Pixel sizes, mosaics, shortest exposures and dark filters, the two new telescopes, a telescope's own warmth.
+    - **14c. What the automatic exposure goes by.**
+    - **14d. Exposures in game time.**
+    - **14e. Shadows and eclipses.**
 15. **More bands: a study.** What u′, i′, z′ and the methane band would show on our worlds, what each ground and gas needs, where measured spectra are, and what it adds to the maps' size. On paper only.
 16. **Docs and the whole suite.** Decisions 688 on; `features.md`, `interface.md`, `architecture.md` (the new layer, the cache, the second renderer); both living guides; each touched layer's `CLAUDE.md`; the root `CLAUDE.md`; the sprint list. A closing look.
+
+### After look 2
+
+Decided with the user on 1 January 2027 ([16e-questions.md](notes/16e-questions.md), its last section foremost). What is marked *assumed* is Claude's, to be shown at the closing look.
+
+**14a. Mends**
+
+- **The haze's gap** (section I there): on generated worlds the haze over the disc and the shell beside it give the same light where they meet, lit along the line of sight. In the sensors view only.
+- **Zoom:** smaller steps, and eased from one to the next, as the map's is.
+- **One view for each ship** (zoom and offset), shared by all its telescopes and sensors. Each holds it within its own limits, and it comes back when they allow it. It replaces a view for each sensor.
+- **The eye:** used to the dark in half the time; the shift to blue in the dark (Purkinje's), from a published source.
+- **The ship's own motion smears** (`sensorShipMoves`, now always on).
+
+**14b. Real pixels, and the telescopes**
+
+- **A pixel size for each telescope,** with a source. The exposure, the grain and the full well go by it. A picture's pixel that covers many real ones shows their mean, with the grain that leaves; one finer than a real pixel shows it no finer than it is. It replaces S16e-21.
+- **Mosaics:** the widest view of a CCD or a thermal sensor is about 200 of its fields, whatever the target. The outline of each field is drawn.
+- **A shortest exposure for each sensor,** with a source, and dark filters (each passing a tenth of the light of the one before, *assumed*) put in by the automatic exposure when needed, or by hand. The panel names the one in use.
+- **Telescopes:** a Webb class (6.5 m, gold mirrors, from 0.6 µm: no colour picture and no eye), and an 8 m class for visible light as Gemini, in place of the 6 m class. A full review of the classes is in 16f.
+- **A telescope's own warmth** is light that the thermal sensor counts: it adds noise and fills the well, and so limits what is detected. Each has one fixed temperature. Sunshields and which way it points come later.
+
+**14c. The automatic exposure**
+
+- It stops at about one pixel of smear, with more grain. An exposure set by hand may go on.
+- In heat it goes by the ground, and lava may burn out.
+- It doesn't run to its limit where there is nothing to see.
+- A click on the picture sets the region it goes by; another way puts that back to the whole.
+
+**14d. Exposures in game time**
+
+- **Each picture drawn adds the light of the game time since the one before,** so that nobody needs to know how long drawing takes. Smear, and what gets in the way, come with the slices. Each slice has its own temperatures.
+- **A long exposure is a stack of subframes.** Each is read out, with its own noise and full well. A colour picture's filters take turns from one subframe to the next, so that all three fill in together. *Assumed:* what burns out goes by the subframe; the automatic exposure chooses its length, and by hand one sets it and the total.
+- **It shows as it comes in,** grainy and then clearer, with a progress bar.
+- **When done it stays,** with its time in the caption. A "Repeat" switch starts the next one at once. A readout time for each sensor says how soon.
+- **A change** of target, view, telescope, sensor or filter starts it anew. A pause holds it. It isn't saved with the game until sprint 17.
+- A mosaic is taken as one frame for now; frame by frame comes later.
+
+**14e. Shadows and eclipses, for light**
+
+- A body dims where others stand between it and its star, by the share of the star's disc they cover: ground, clouds, air and rings. Not in heat yet, and not on the map.
+- A point in front of a disc covers what is behind it.
+
+**Step 15's study** also takes in heat through air: water vapour and CO₂, the air's temperature apart from the ground's, weather, and a giant's belts.
+
+**Moved to [sprint 16f](milestone-2-sprints.md#sprint-16f--climate-the-map-and-the-real-worlds):** the climate in the model, frost in heat, the map's aurorae, the Solar System's fixes, the telescope review.
 
 If the sprint runs long, what goes first, in order: smear, the eye's loss of colour, panning, the thermal sensor.
 
