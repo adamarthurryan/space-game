@@ -316,7 +316,7 @@ const LIGHTS: Readonly<Record<Exclude<AtmosphereGas, 'none'> | 'oxygen', Light>>
  * cd/m² that each gas gives an eye for every mW/m² of electrons. Oxygen's is measured, and nitrogen's and hydrogen's are worked out from measurements; the rest are
  * judgements beside those.
  *
- * - *Nitrogen:* its red bands give some 900 to 2,400 kilorayleighs where the green line gives 100 (Gattinger & Vallance Jones 1974; Shemansky 1968), mostly past 700 nm: about a
+ * - *Nitrogen:* its red bands give some 900 to 2,400 kilorayleighs where the green line gives 100 (Gattinger & Vallance Jones 1974; Shemansky & Jones 1968), mostly past 700 nm: about a
  *   tenth of them where an eye sees a fourteenth part as well as green; its violet (0.2 kilorayleighs to the mW/m², Rees & Luckey 1974) adds next to nothing.
  * - *Hydrogen:* Jupiter's, see `SPIN_POWER`: 1.5 kilorayleighs of all visible light to the mW/m², of which about half is its red line, a quarter the blue one and the rest spread evenly.
  * - *Carbon dioxide:* the green line, seen on Mars in 2024 at 0.1 kilorayleighs, but for unknown power: half the Earth's yield.

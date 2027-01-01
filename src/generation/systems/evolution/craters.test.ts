@@ -82,7 +82,7 @@ describe('analogues (S16c-37 to S16c-39)', () => {
   it('a Mercury has its own: more in all, and more of them flooded', () => {
     const found = SEEDS.map((k) => today(struck(MERCURY, 5e6 + CRUST_DELAY, k), k).world);
     const basins = median(found.map((w) => w.cratering!.basins));
-    // 46 found with certainty (Fassett et al. 2012), on a surface remade later than the model's.
+    // 46 certain or probable (Fassett et al. 2012), on a surface remade later than the model's.
     expect(basins).toBeGreaterThan(46);
     expect(basins).toBeLessThan(160);
     const share = (ws: typeof found) =>

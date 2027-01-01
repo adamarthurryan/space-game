@@ -20,6 +20,8 @@ Milestone 1 (the orbital sandbox, sprints 0 to 12) is complete and closed. Miles
 
 For the rest of milestone 2, `docs/guides/generator.md` is a living guide to the system generator: at the end of each sprint, and at each look checkpoint, bring it up to date with what changed in `src/generation/systems/` (and with what was decided or planned for it), and update the "last brought up to date" line at its top. `docs/guides/world-rendering.md`, its companion from a world's saved facts to the screen, is kept up to date in the same way when `src/model/surface/` or how bodies are drawn (`src/app/render/`, `src/app/store/surfaces.ts` and `surfaceJob.ts`) changes.
 
+Research references are gathered in `docs/bibliography.md`: each source, the facts taken from it and the files that use them. Whenever you consult a new outside source (paper, book, dataset, standard, web page), or take a new fact from one already listed, add it there in the same change, saying if it was quoted from memory or not checked. Keep the inline citation in the code as well.
+
 Before finishing a change, `npm test`, `npm run lint`, `npm run build` and `npm run format:check` should pass, and `npm run smoke` too for visible changes.
 
 # Project Description

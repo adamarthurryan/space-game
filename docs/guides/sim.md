@@ -2,7 +2,7 @@
 
 `src/model/sim/` is the simulation: ships, maneuver nodes and their finite burns, patched-conic trajectories with integrated thrust segments, the sim clock, the event queue, and the `World` that holds them all. It turns the pure math of `orbital/` into things with IDs and a time line. It imports `math/`, `orbital/`, `content/` and `system/` (the body tree, see [system.md](system.md)), and nothing above. Player rules are not here: `game/actions.ts` checks them and then calls into `sim/`.
 
-This guide describes the code as it stands after milestone 1, sprint 11. The design is in [architecture.md](../architecture.md) (see "Simulation core") and the rules in [features.md](../features.md). The code cites decisions as `S<sprint>-<n>` (S3-9 is decision 9 of `planning/archive/sprint-3.md`).
+This guide describes the code as it stands at the close of sprint 16d (milestone 2). Little has changed here since milestone 1: a system may now have a second star and no Earth. The design is in [architecture.md](../architecture.md) (see "Simulation core") and the rules in [features.md](../features.md). The code cites decisions as `S<sprint>-<n>` (S3-9 is decision 9 of `planning/archive/sprint-3.md`).
 
 ## 1. Architecture
 
@@ -56,7 +56,7 @@ A ship stores only `orbit: OrbitState`: its state relative to a parent at the st
 
 - `'impact'`: inbound at the parent's radius plus atmosphere height (closed form);
 - `'soi-exit'`: outbound at the parent's SOI radius (closed form);
-- `'soi-enter'`: into a major child's SOI (searched with `findSphereEntry`, only for children whose radial band overlaps the ship's and whose belt the path comes near, `arcMayReachBelt`);
+- `'soi-enter'`: into a major child's SOI (searched with `findSphereEntry`, only for children whose radial band overlaps the ship's and whose belt the path comes near, `arcMayReachBelt`; the step is bounded with `peakOrbitSpeed`, which holds for a companion star too, S16b-47);
 - `'thrust-start'`: the start of an enabled node's burn (ties with an SOI change or impact go to the burn);
 - `'horizon'`: the cap.
 
@@ -162,6 +162,7 @@ The first segment's end is queued as the ship's one pending event. When it fires
 
 - **`upcomingEvents(world, shipId)`** gives `{ events, horizon }`: the segment ends after now (`'burn-start'` and `'burn-end'` with `nodeId`, `nodeT`, `nodeNumber`, `burnStart` and `burnEnd`; SOI entries and exits, impacts) plus disabled nodes inside the path (a `'burn-start'` at `node.t`, `enabled: false`), in time order (S5-2, S11-24, S11-46); and from proximity (S9-24), `'approach'` (the target's next closest approach, with `distance`), `'rendezvous'` (each rendezvous start of the ship's stack's target pairs, with `tEnd`) and `'dock'` (an armed docking), each with `with` and `withName`. The timeline strip and the ship inspector show them, and alarms take their occurrences from them.
 - `warpStopTime(e)` (a burn's start minus the lead, else the event's time), `isBurnEvent(e)`, `nextWarpStop(world, shipId | null)` (the earliest stop at least `MIN_WARP_TO` away, for one ship or all), and `eventLabel(sys, e)` ("Moon SOI entry", "Burn start · node 2", "Rendezvous with Tern") and `alarmEventLabel` ("Burn for node 2 starts").
+- `runningRendezvous(world, shipId)` (S12-28): the rendezvous in progress now, for the strip's bar. It is kept out of `upcomingEvents` because its start depends on when the search ran, and a reloaded game must have the same upcoming events.
 
 ## 4. Testing
 
@@ -174,6 +175,7 @@ The first segment's end is queued as the ship's one pending event. When it fires
 - events: exact event times, insertion order at equal times, events queued by handlers, the per-frame cap;
 - burn execution matching the prediction (including at ×10⁷), drops to ×1, stale events, and the trajectory cache;
 - time control: the clock stopping exactly at a node at every warp, `toggleX1` and `dropToX1`, warp-to easing and its arrival at ×1, and no state in which `t` stops advancing;
+- flight in a system with two stars (`binaryFlight.test.ts`, on `binarySystem()`): into the companion's SOI and out, continuous at both crossings, and the same at the fastest warp;
 - determinism for saves (sprint 10): tie keys ordering equal times, and the same pair searched at different times within a block giving the same results number by number. The save round trip itself is tested in `game/` (`reload.done.test.ts`);
 - proximity, stacks and docking (sprint 9): `proximity.test.ts`, `stack.test.ts` (docking, undocking, anchoring) and `dockFlow.test.ts` (an armed docking at ×10⁷ exactly at the predicted time; rendezvous, approach and dock alarms). `alarmTestKit.ts` has `circular` orbits and `rockWorld` (a 5 km minor body in low orbit).
 
