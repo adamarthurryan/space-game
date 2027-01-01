@@ -158,6 +158,18 @@ export const finestDetail = (telescope: Telescope, sensor: Sensor, filter: Filte
 export const spanAt = (rad: number, distance: number): number =>
   2 * distance * Math.tan(Math.min(rad, 3) / 2);
 
+const SPANS: readonly [unit: string, km: number][] = [
+  ['m', 1e-3],
+  ['cm', 1e-5],
+  ['mm', 1e-6],
+];
+/** A length seen through a telescope, km: `640 m`, `4.35 cm`, and from a kilometre on as other distances are. */
+export function formatSpan(km: number, formatDistance: (km: number) => string): string {
+  if (roundsTo(km) >= 1) return formatDistance(km);
+  const [unit, size] = SPANS.find(([, s]) => roundsTo(km / s) >= 1) ?? SPANS[2]!;
+  return `${threeFigures(km / size)} ${unit}`;
+}
+
 /** The Facts section: what the telescope is, and what it makes out at the target, whose distance (km) is null without one. */
 export function telescopeFacts(
   telescope: Telescope,
@@ -172,7 +184,8 @@ export function telescopeFacts(
     ['Aperture', apertureText(telescope)],
     ['Finest detail', formatSkyAngle(finest)],
   ];
-  if (target) rows.push([`…at ${target.name}`, formatDistance(spanAt(finest, target.distance))]);
+  if (target)
+    rows.push([`…at ${target.name}`, formatSpan(spanAt(finest, target.distance), formatDistance)]);
   rows.push(
     ['Optics', `${COOLING[telescope.cooling]}, ${formatTemperature(telescope.opticsTemperature)}`],
     ['Real field', `${formatSkyAngle(width)} × ${formatSkyAngle(height)}`],

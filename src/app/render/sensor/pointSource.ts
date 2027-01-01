@@ -16,12 +16,13 @@ import {
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from 'three';
-import { pointReach } from '../../../model/sensing';
+import { pointReach, type Halo } from '../../../model/sensing';
 import { POINT_SHARE } from './sensorPasses';
 
 /**
- * Bodies too far off to show a disc (sprint 16e): each the pattern that the telescope's mirror makes of a point (`pointShare`), added to the picture
- * after its blur, which has no rings. All its light is in the picture, however it falls on the pixels.
+ * Bodies too far off to show a disc (sprint 16e): each the pattern that the telescope's mirror makes of a point (`pointShare`), added to the
+ * picture after its blur and its halo, with both of its own: the rings, or their mean, and what the optics scatter. A point off the picture
+ * sheds light into it too.
  */
 export interface PointLightSource {
   /** Pixels from the picture's left and bottom edges. */
@@ -30,6 +31,11 @@ export interface PointLightSource {
   /** In each channel: what one pixel would show if all of it fell there, in the picture's units. */
   light: readonly [number, number, number];
 }
+
+/** The halo in each channel, in pixels (`haloOf`). */
+export type Wings = readonly Halo[];
+
+const three = () => [new Vector3(), new Vector3(), new Vector3()];
 
 /** No more of them than this, the brightest: a system has a few hundred bodies. */
 const MOST = 1024;
@@ -41,6 +47,9 @@ export class PointSources {
   private readonly uniforms = {
     uSize: { value: new Vector2(1, 1) },
     uFinest: { value: new Vector3(1, 1, 1) },
+    uRed: { value: three() },
+    uGreen: { value: three() },
+    uBlue: { value: three() },
   };
   private readonly material = new RawShaderMaterial({
     glslVersion: GLSL3,
@@ -59,6 +68,9 @@ void main() {
 }`,
     fragmentShader: /* glsl */ `precision highp float;
 uniform vec3 uFinest;
+uniform vec3 uRed[ 3 ];
+uniform vec3 uGreen[ 3 ];
+uniform vec3 uBlue[ 3 ];
 flat in highp vec2 vMiddle;
 flat in highp vec3 vLight;
 layout( location = 0 ) out highp vec4 outColor;
@@ -66,9 +78,9 @@ ${POINT_SHARE}
 void main() {
   vec2 d = gl_FragCoord.xy - vMiddle;
   vec3 share = vec3( 0.0 );
-  if ( vLight.r > 0.0 ) share.r = pointShare( d, uFinest.r );
-  if ( vLight.g > 0.0 ) share.g = pointShare( d, uFinest.g );
-  if ( vLight.b > 0.0 ) share.b = pointShare( d, uFinest.b );
+  if ( vLight.r > 0.0 ) share.r = pointShare( d, uFinest.r, uRed );
+  if ( vLight.g > 0.0 ) share.g = pointShare( d, uFinest.g, uGreen );
+  if ( vLight.b > 0.0 ) share.b = pointShare( d, uFinest.b, uBlue );
   outColor = vec4( vLight * share, 0.0 );
 }`,
     blending: CustomBlending,
@@ -107,6 +119,7 @@ void main() {
     points: readonly PointLightSource[],
     finest: readonly [number, number, number],
     faint: number,
+    wings: Wings,
   ): number {
     const most = ({ light }: PointLightSource) => Math.max(...light);
     const worth = points
@@ -115,7 +128,9 @@ void main() {
       .slice(0, MOST);
     worth.forEach((p, k) => {
       const reach = Math.max(
-        ...finest.map((f, c) => (p.light[c]! > 0 ? pointReach(f, faint / p.light[c]!) : 0)),
+        ...finest.map((f, c) =>
+          p.light[c]! > 0 ? pointReach(f, faint / p.light[c]!, wings[c]!) : 0,
+        ),
       );
       this.places.setXYZ(k, p.x, p.y, Math.ceil(Math.min(reach, to.width + to.height)));
       this.lights.setXYZ(k, ...p.light);
@@ -125,6 +140,10 @@ void main() {
     this.geometry.instanceCount = worth.length;
     this.uniforms.uSize.value.set(to.width, to.height);
     this.uniforms.uFinest.value.set(...finest);
+    const { uRed, uGreen, uBlue } = this.uniforms;
+    [uRed, uGreen, uBlue].forEach(({ value }, c) =>
+      wings[c]!.forEach((w, k) => value[k]!.set(w.share, w.shoulder, w.slope)),
+    );
     renderer.setRenderTarget(to);
     renderer.render(this.scene, this.camera);
     return worth.length;

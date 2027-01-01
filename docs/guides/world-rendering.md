@@ -1,6 +1,6 @@
 # How a world is drawn: a guide
 
-> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** sprint 16e's step 11 (1 January 2027): the sensors view draws the same worlds in real units ([section 17](#17-exposure-what-is-physical-and-what-is-for-looks)). Since sprint 16d: maps hold heat in place of glow, and true slopes; Surface detail is Low or Medium; maps are kept on disk; and a whole system's are made in the background when it is opened ([section 14](#14-sizes-worker-memory)).
+> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** sprint 16e's step 11b (1 January 2027): the sensors view draws the same worlds in real units, with a telescope's halo ([section 17](#17-exposure-what-is-physical-and-what-is-for-looks)). Since sprint 16d: maps hold heat in place of glow, and true slopes; Surface detail is Low or Medium; maps are kept on disk; and a whole system's are made in the background when it is opened ([section 14](#14-sizes-worker-memory)).
 
 This guide follows a generated world from its saved facts to the screen. It is the companion of [generator.md](generator.md), which ends where this one begins: at a body's `WorldFacts`. It covers two layers of work: working out what the world is like, place by place (`src/model/surface/`), and drawing it (`src/app/store/` for the jobs, `src/app/render/` for the materials). Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#celestial-bodies), [features.md](../features.md), [decisions.md](../decisions.md) or the folders' own `CLAUDE.md` files, those win, and this guide should be fixed.
 
@@ -459,14 +459,22 @@ Since sprint 16e's step 11 a second renderer, `app/render/sensor/`, draws what a
 | Glint, dust over the sea | held down | as they are |
 | Glow | `GLOWS`, for an eye | Planck's law, from 500 K (`REAL_DARK`) |
 | Aurorae | at about a third of their light, through the film curve | mended by `DRAWN_SHARE`, in W/m² |
-| Rings | partly their own light | light scattered once, by their depth (`ringShare`) |
+| Rings | partly their own light | light scattered once, by their depth (`ringShare`). Bright rings are of lumps that shine back as Callisto does, and ice is as pale as Saturn's B ring was measured to be (`ringLight`) |
 | Curve | ACES | none: electrons, and the stretch |
 
-**The steps of a picture.** (1) `SensorBodies` says what is in the field, draws each disc by a camera of its own, far to near, and puts them over each other: a near world hides what is behind it, and air lets it through. Numbers are float16s, so each picture has a unit, with the brightest lit ground near 4,096. (2) The optics' blur, one width for each band. (3) `PointSources` adds what is under a pixel or so across, with a round mirror's rings. Points aren't blurred again. (4) Electrons, noise and the full well. (5) The stretch. `sensorPasses.ts` has the passes. Each has its twin in `model/sensing/`.
+**The steps of a picture.** (1) `SensorBodies` says what is in the field, draws each disc by a camera of its own, far to near, and puts them over each other: a near world hides what is behind it, and air lets it through. Numbers are float16s, so each picture has a unit, with the brightest lit ground near 4,096. (2) The optics: a blur, one width for each band, and the halo (`SensorHalo`, below). (3) `PointSources` adds what is under a pixel or so across, with a round mirror's rings and its own halo. Points aren't blurred again. (4) Electrons, noise and the full well. (5) The stretch. `sensorPasses.ts` has the passes. Each has its twin in `model/sensing/`.
+
+**The halo** (step 11b) is the little light a telescope spreads far from where it belongs. It is always there and in proportion, so it shows round what is over-exposed, or beside something far fainter. It comes before the electrons and the full well, so a burnt-out part sheds its true light, and what goes into it leaves the middle. `model/sensing/halo.ts` has the law, three parts of the form (1 + (θ/a)²)^(−s/2):
+
+- **Diffraction's wings:** a sixth of the light, falling by the third power. Where a point's rings are drawn they are the rings, so they aren't counted twice.
+- **What the optics scatter,** falling by the power 2.5: for telescopes with mirrors, Hubble's as measured in orbit (1.9% of green light, more of blue); for the two smallest, Cassini's wide-angle camera's (5%). Both stand for their class (`scatter` in `telescopes.ts`).
+- **Dust,** 1% for mirrors, falling by the third power.
+
+It is a sum of 13 bell curves, each twice as wide as the one before, drawn in copies of the picture down to a 64th of its size (`app/render/sensor/halo.ts`). Measured against the law it is within 2.2% for points from 3 to 1,000 pixels away, from the smallest telescope to the largest (`shaders.mjs`). Being fixed in angle, it grows with the zoom. **Light from outside the picture** reaches into it from up to 1,024 pixels (one picture's height) off its edge; what is farther out sheds none. Streaks along a sensor's columns are left out; the eye's own glare comes with step 12.
 
 **Exposure** is set by the brightest pixel, read back from a small copy at most four times a second, and at once when the view or a setting changes.
 
-**Left out there:** eclipses and shadows from one body on another, light from a second neighbour, light scattered more than once in rings (so dense ones, such as Saturn's B ring, come out too dark), background stars, belts, ships, and a star's darker limb. A point in front of a disc adds its light and hides nothing. The limb's shell of air is as high as on the map, 1.5 to 6% of the radius.
+**Left out there:** eclipses and shadows from one body on another, light from a second neighbour, light scattered more than once in rings, and the brightness that rings gain because their lumps lie close and hide each other's shadows (so Saturn's B ring has 0.61 to 0.80 of the light Hubble measured), background stars, belts, ships, and a star's darker limb. A point in front of a disc adds its light and hides nothing. The limb's shell of air is as high as on the map, 1.5 to 6% of the radius.
 
 ## 18. Quality settings and costs
 

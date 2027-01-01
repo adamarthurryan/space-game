@@ -23,9 +23,14 @@ import {
   fieldLimits,
   FINEST_PX,
   grain,
+  HALO_LEVELS,
+  haloLevels,
+  haloOf,
   hides,
   histogramOf,
+  inPixels,
   jinc,
+  levelWidth,
   LONGEST,
   luminanceOf,
   magnificationOf,
@@ -43,12 +48,16 @@ import {
   sharpnessLeft,
   shown,
   smearPixels,
+  scatterOf,
   sunlight,
   thermalRadiance,
+  wingAt,
+  wingBeyond,
   zoomBy,
   type Bands,
   type EyeState,
   type View,
+  type Wing,
 } from '.';
 
 const SUN: StarInfo = { type: 'G', luminosity: 1, temperature: 5772 };
@@ -416,34 +425,155 @@ describe('the eye', () => {
   });
 });
 
+const GREEN_WAVE = 550e-9;
+const wingsOf = (id: string, finest: number) =>
+  inPixels(
+    haloOf(telescope(id), GREEN_WAVE),
+    sharpness(telescope(id).aperture, GREEN_WAVE) / finest,
+  );
+
+describe('the halo (sprint 16e, step 11b)', () => {
+  it("has the light of a round opening's rings: as much outside the first dark one, and as much far out", () => {
+    const [{ share, shoulder, slope }] = haloOf(telescope('class-30m'), GREEN_WAVE);
+    expect(slope).toBe(3);
+    expect(shoulder).toBe(sharpness(30, GREEN_WAVE));
+    // Outside that ring it is J₀² of 1.22 π: 0.162. The mirror's roughness and dust take 3% of it.
+    expect(share).toBeGreaterThan(0.16);
+    expect(share).toBeLessThan(0.168);
+    // The mean of (π / 4) (2 J₁(x) / x)² over a whole ring, 30 rings out, in units of D / λ.
+    const [from, turns] = [30, 2000];
+    let sum = 0;
+    for (let k = 0; k < turns; k++) sum += jinc(Math.PI * (from + (k + 0.5) / turns)) ** 2;
+    const rings = ((Math.PI / 4) * sum) / turns;
+    const bare: Wing = { share: 2 / (1.22 * Math.PI ** 2), shoulder: 1.22, slope: 3 };
+    expect(wingAt(bare, 30.5) / rings).toBeCloseTo(1, 1);
+    // Whose middle, with the blur's bell curve, is as bright as theirs: π / 4, to 3%.
+    const middle = (1 - bare.share) / (2 * Math.PI * 0.42 ** 2) + wingAt(bare, 0);
+    expect(middle / (Math.PI / 4)).toBeGreaterThan(0.97);
+    expect(middle / (Math.PI / 4)).toBeLessThan(1.03);
+  });
+
+  it("is Hubble's as measured in orbit", () => {
+    // All three parts are alike at 1.35 µm and 194″, and the diffraction's is 6.52 / (λ² N³) a square arcsecond, λ in µm, at the Nth ring (Hasan and
+    // Burrows 1995, 26), a hole in the mirror counted, which ours hasn't: it takes a third from it.
+    const [diffracted, scattered, dust] = haloOf(hubble, 1.35e-6);
+    const at = (wing: Wing) => wingAt(wing, 194 * ARCSEC) * ARCSEC ** 2;
+    const theirs = 6.52 / (1.35 ** 2 * 1690 ** 3);
+    expect(at(scattered) / theirs).toBeCloseTo(1, 1);
+    expect(at(diffracted) / theirs).toBeCloseTo(0.69, 1);
+    // Dust's is 1.35 × 10⁻⁹ ÷ λ² in the middle, of which we have half at its flattest, and it covers 1%.
+    const middle = (wingAt(dust, 0) * ARCSEC ** 2) / (1.35e-9 / 1.35 ** 2);
+    expect(middle).toBeGreaterThan(0.4);
+    expect(middle).toBeLessThan(1);
+    expect(dust.share).toBe(0.01);
+    // (4π × 6.08 nm ÷ 550 nm)²: 1.9% of green light; more of blue, and next to none of heat.
+    expect(scatterOf(hubble, GREEN_WAVE)[0].share).toBeCloseTo(0.019, 3);
+    expect(scatterOf(hubble, 10e-6)[0].share).toBeLessThan(1e-4);
+    // Far out it goes by the wavelength to the power −1.5, where diffraction goes by its first.
+    const far = (wave: number) => wingAt(scatterOf(hubble, wave)[0], 0.01);
+    expect(far(4e-7) / far(8e-7)).toBeCloseTo(2 ** 1.5, 1);
+  });
+
+  it("is Cassini's as measured on the small camera: 3.4% of the light between 12 and 512 pixels, by our fit", () => {
+    const [wing] = scatterOf(telescope('close-range-camera'), 568e-9);
+    const px = 5.975e-5;
+    expect(wingBeyond(wing, 12 * px) - wingBeyond(wing, 512 * px)).toBeCloseTo(0.0335, 2);
+    // The green pattern's own mean at 48 and 387 pixels, a share of its light in a pixel.
+    for (const [at, seen] of [
+      [48.2, 3.21e-7],
+      [386.8, 9.8e-9],
+    ] as const) {
+      const whole = haloOf(telescope('close-range-camera'), 568e-9).reduce(
+        (sum, w) => sum + wingAt(w, at * px) * px ** 2,
+        0,
+      );
+      expect(whole / seen).toBeGreaterThan(0.6);
+      expect(whole / seen).toBeLessThan(2.5);
+    }
+  });
+
+  it('is a sum of bell curves, to 3%, and keeps all its light', () => {
+    for (const [id, finest] of [
+      ['class-30m', 0.01],
+      ['hubble-class', 1],
+      ['class-1m', 8],
+      ['refractor-100mm', 0.3],
+    ] as const) {
+      const wings = wingsOf(id, finest);
+      const { core, levels } = haloLevels(wings);
+      expect(levels.length).toBe(HALO_LEVELS);
+      expect(core).toBeGreaterThan(0.75);
+      const wide = 1 - core;
+      const all = wings.reduce((sum, w) => sum + w.share, 0);
+      expect(wide).toBeLessThan(1.02 * all);
+      for (const r of [5, 12, 40, 130, 400, 1000, 1500]) {
+        // Within the finest detail the blur has its part.
+        if (r < finest) continue;
+        const drawn = levels.reduce((sum, share, k) => {
+          const w = levelWidth(k);
+          return sum + (share * Math.exp((-r * r) / (2 * w * w))) / (2 * Math.PI * w * w);
+        }, 0);
+        const asked = wings.reduce((sum, w) => sum + wingAt(w, r), 0);
+        expect(Math.abs(drawn / asked - 1)).toBeLessThan(0.03);
+      }
+    }
+  });
+
+  it('is fixed in angle: twice the zoom puts the same light twice as far out', () => {
+    const [near, far] = [wingsOf('hubble-class', 2), wingsOf('hubble-class', 4)];
+    for (const k of [0, 1, 2] as const) {
+      expect(wingAt(near[k], 100)).toBeCloseTo(4 * wingAt(far[k], 200), 12);
+      expect(wingBeyond(near[k], 100)).toBeCloseTo(wingBeyond(far[k], 200), 12);
+    }
+  });
+});
+
 describe('a point (S16e-24)', () => {
+  const wings = (finest: number) => wingsOf('hubble-class', finest);
   const sumOf = (finest: number, half: number, at = 0.3) => {
     let sum = 0;
     for (let y = -half; y <= half; y++)
-      for (let x = -half; x <= half; x++) sum += pointShare(x - at, y - 0.1, finest);
+      for (let x = -half; x <= half; x++) sum += pointShare(x - at, y - 0.1, finest, wings(finest));
     return sum;
   };
 
   it('spreads all its light, whether its rings are drawn or not', () => {
-    expect(sumOf(0.05, 4)).toBeCloseTo(1, 4);
-    expect(sumOf(1.5, 10)).toBeCloseTo(1, 4);
-    // The rest of the rings' light is farther out: 1.7% past this many rings.
-    for (const finest of [3, 8]) expect(sumOf(finest, 100)).toBeGreaterThan(0.97);
-    for (const finest of [3, 8]) expect(sumOf(finest, 100)).toBeLessThan(1.005);
+    for (const finest of [0.05, 1.5, 3, 8]) {
+      const farther = wings(finest).reduce((sum, w) => sum + wingBeyond(w, 110), 0);
+      const sum = sumOf(finest, 100) + farther;
+      expect(sum).toBeGreaterThan(0.985);
+      expect(sum).toBeLessThan(1.01);
+    }
   });
 
   it('has its first dark ring at the finest detail, and its first bright one at 1.75% of the middle', () => {
     expect(Math.abs(jinc(1.22 * Math.PI))).toBeLessThan(1e-3);
     expect(jinc(5.1356) ** 2).toBeCloseTo(0.0175, 4);
     expect(jinc(0)).toBeCloseTo(1, 9);
-    expect(pointShare(20, 0, 20)).toBeLessThan(0.002 * pointShare(0, 0, 20));
+    expect(pointShare(20, 0, 20, wings(20))).toBeLessThan(0.003 * pointShare(0, 0, 20, wings(20)));
+  });
+
+  it("counts the rings' light once: far out, the same with them as without, on the mean", () => {
+    const far = (finest: number) => {
+      let sum = 0;
+      for (let r = 80; r < 120; r += 0.1) sum += r ** 3 * pointShare(r, 0, finest, wings(finest));
+      // In units of the finest detail it is the same law.
+      return sum / finest;
+    };
+    const scattered = (finest: number) => {
+      let sum = 0;
+      for (let r = 80; r < 120; r += 0.1)
+        sum += r ** 3 * (wingAt(wings(finest)[1], r) + wingAt(wings(finest)[2], r));
+      return sum / finest;
+    };
+    expect((far(4.5) - scattered(4.5)) / (far(1.9) - scattered(1.9))).toBeCloseTo(1, 1);
   });
 
   it('reaches as far as its light is not too faint', () => {
     for (const finest of [0.5, 5]) {
-      const reach = pointReach(finest, 1e-5);
+      const reach = pointReach(finest, 1e-5, wings(finest));
       for (const further of [0, 1.3, 2.7, 9.1])
-        expect(pointShare(reach + further, 0, finest)).toBeLessThan(1.05e-5);
+        expect(pointShare(reach + further, 0, finest, wings(finest))).toBeLessThan(1.1e-5);
     }
   });
 });

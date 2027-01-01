@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** steps 1 to 11 of 16 are built, and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Carrying on to steps 12 to 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** steps 1 to 11 of 16 are built, with a step 11b added (the halo), and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Carrying on to steps 12 to 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -22,7 +22,7 @@ This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-m
 - telescopes as ship parts, with mass, cost and limits on where they work. Their data is recorded here and not enforced;
 - pictures as saved observations, and exposures that take time to build up (sprint 17);
 - maps in more than three bands. A study only ([step 15](#steps));
-- glare from the star, background stars, ships as targets, smear from the ship's own motion, charge spilling from saturated pixels, and a survey camera that takes the haze out;
+- background stars, ships as targets, smear from the ship's own motion, charge spilling from saturated pixels as streaks (the user thinks not; to be decided at look 2), and a survey camera that takes the haze out;
 - maps larger than 2,048 × 1,024, and closer views. A 4,096 map waits for the build step, where nobody waits for it.
 
 ## Settled before the sprint
@@ -784,3 +784,22 @@ From the user, during step 7. **For step 16 to enter in `docs/decisions.md`:**
 - **Step 13:** `balanceOf` is already used by `shown` (`uBalance`), for all three balances. Heat needs a scene of its own band from `BodyLayer`: no body writes one yet.
 - **Step 14:** average scenes before the `optics` pass. `SensorBodies.look` and `draw` take any time.
 - **Look 2:** the CCD's resolution (S16e-21) is to be raised again. An automatic exposure on a large telescope near a world is a fraction of a nanosecond ("0.00737 ns" for the Earth from 60,000 km on the 30 m class): right, and odd to read. The real field is a dot over a near world on any telescope from 1 m up.
+
+### Step 11b: The halo
+
+Added after step 11. **Decided with the user on 1 January 2027:** an over-exposed part of a picture blooms, by the light a telescope really spreads far from where it belongs. It is always there, in proportion to the light. Streaks, charge that spills along a sensor's columns, stay out: the user thinks not, to be decided at look 2. The eye's own glare comes with step 12. "Glare from the star" is so no longer out of scope, for stars within a picture's height of the view.
+
+- **Built:** `model/sensing/halo.ts` (the law), `app/render/sensor/halo.ts` (`SensorHalo`, for discs) and the points' own in `pointShare`; `scatter` for each telescope. It is added to the real light before electrons, noise and the full well. The law, its parts and how it is drawn are in [world-rendering.md](../docs/guides/world-rendering.md), section 17.
+- **Sources:** Hubble's mirror as measured in orbit (Hasan and Burrows 1995) for all with mirrors, and Cassini's wide-angle camera as measured in flight (West et al. 2010, our fit) for the close-range camera and the refractor. No other telescope's figures were found that go so far out, so these are class values.
+- **Measured** (`shaders.mjs`, `sensors.mjs`): passes within 2.2% of the law from 3 to 1,000 pixels, and 2.3% for light from outside the picture. Beside a crescent Moon in the app, 0.95 to 1.00 of what the law makes of its light. It counts over 2% of the well out to 3, 39 and 127 pixels off the edge at 1, 100 and 1,000 times the automatic exposure, which itself hardly changes: some 36 electrons of 65,000 at 23 pixels.
+- **From outside the view:** discs and points up to 1,024 pixels off the edge shed light into it. Farther ones shed none, so a star just beyond that is missing its glow.
+- **Cost:** on the software renderer, both measured with `PERF_SENSORS=1 npm run smoke:perf` the same day, 20 s with the clock running gave 22 pictures of the Earth for 42 before, and 17 of Jupiter for 21. Frames stay at 17 ms at the median. Not tried on a real GPU.
+- **Labels:** lengths under a kilometre are in m, cm or mm (`formatSpan`), in the caption, the zoom and the Facts.
+- **Dense rings** were dark for two reasons: their lumps were matt balls, which shine back half as much as rings' particles do, and Saturn's picture was read as their albedo, which is twice as high. Both are mended in the sensors view only (`ringLight`, and `lumps` in `ringShare`). **Still short:** Saturn's B ring has 0.80 of the light Hubble measured from 4.5° high and 0.61 from 26° (6° from opposition, 814 nm). The rest is mostly the shadows that close-lying lumps hide from an eye with the star behind it, and light scattered more than once. It would take the published simulations' curves, by phase, height and depth, as a table: a job of its own.
+- **Expectations changed in `sensors.mjs`:** at half a second the sky beside the Moon is no longer dark, as the halo lights it, so the check for earthshine is now the step at the dark edge (21,487 electrons within it, 16,250 without). Ganymede's light is compared with what its halo leaves within the square summed.
+
+**For the steps after it:**
+
+- **Step 12:** `SensorRenderer.light` has the telescope's halo in it. The eye's glare comes on top, and can be drawn by `SensorHalo` with wings of its own if it is given as `Wing`s.
+- **Step 13:** `haloOf` takes any wavelength. Mirrors scatter next to nothing of heat, but diffraction and dust spread it more widely.
+- **Look 2:** streaks, yes or no.

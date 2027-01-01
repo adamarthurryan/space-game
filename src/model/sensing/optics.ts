@@ -2,6 +2,7 @@
 
 import type { Filter, Sensor, Telescope } from '../../foundation/content/telescopes';
 import type { View } from './framing';
+import { wingAt, type Halo, type Wing } from './halo';
 
 /** Pixels: how high every sensor's picture is, whatever the screen's. One is one pixel of the sensor (S16e-21). */
 export const SENSOR_GRID = 1024;
@@ -30,7 +31,7 @@ export const sharpness = (aperture: number, wavelength: number): number =>
 /**
  * A round mirror's pattern has a bright middle that a Gaussian of 0.42 × wavelength ÷ aperture (its standard
  * deviation) fits best, about a third of the way out to its first dark ring (Zhang, Zerubia and Olivo-Marin 2007, Appl. Opt. 46, 1819;
- * Wikipedia's "Airy disk" gives its double). The rings are left out.
+ * Wikipedia's "Airy disk" gives its double). The rings are left out: their light is the halo's (`haloOf`).
  */
 const GAUSSIAN = 0.42 / 1.22;
 
@@ -65,20 +66,37 @@ function erf(x: number): number {
 export const RINGS_FROM = [2, 4] as const;
 
 /**
- * The share of a point's light that falls in a pixel `dx`, `dy` pixels from it, where the finest detail (`sharpness`) is `finest` pixels
- * wide: the pattern a round mirror gives, with its rings (S16e-24; Airy 1835: (π / 4) (D / λ)² (2 J₁(x) / x)², with x = π θ D / λ). Under a few
- * pixels the rings are finer than the picture, and it is the blur's Gaussian (`blurPixels`). Over all pixels it comes to 1. **Its
- * twin is `POINT_SHARE` in `app/render/sensor/sensorPasses.ts`.**
+ * Pixels: no wing is narrower than about this in a pixel's share, as a pixel takes in some width of it. The light this keeps back stays in the
+ * middle.
  */
-export function pointShare(dx: number, dy: number, finest: number): number {
+const PIXEL_WIDE = 0.5;
+const softened = (wing: Wing): Wing => {
+  const shoulder = Math.hypot(wing.shoulder, PIXEL_WIDE);
+  return { ...wing, shoulder, share: wing.share * (wing.shoulder / shoulder) ** (wing.slope - 2) };
+};
+
+/**
+ * The share of a point's light that falls in a pixel `dx`, `dy` pixels from it, where the finest detail (`sharpness`) is `finest` pixels wide:
+ * the pattern a round mirror gives, with its rings (S16e-24; Airy 1835: (π / 4) (D / λ)² (2 J₁(x) / x)², with x = π θ D / λ). Under a few
+ * pixels the rings are finer than the picture, and it is the blur's Gaussian (`blurPixels`) with the wings of `haloOf`, which are the rings'
+ * mean: one or the other, so that their light isn't counted twice. What the optics scatter comes on top of both. `halo` is `haloOf`'s, in
+ * pixels. Over all pixels it comes to 1.
+ *
+ * **Its twin is `POINT_SHARE` in `app/render/sensor/sensorPasses.ts`.**
+ */
+export function pointShare(dx: number, dy: number, finest: number, halo: Halo): number {
   const [from, to] = RINGS_FROM;
   const t = Math.min(1, Math.max(0, (finest - from) / (to - from)));
   const rings = t * t * (3 - 2 * t);
-  let share = 0;
+  const far = Math.hypot(dx, dy);
+  const [diffracted, rough, dust] = [softened(halo[0]), softened(halo[1]), softened(halo[2])];
+  const kept = 1 - rough.share - dust.share;
+  let share = wingAt(rough, far) + wingAt(dust, far);
   if (rings < 1) {
     const wide = Math.max(GAUSSIAN * finest, 1e-3) * Math.SQRT2;
     const across = (d: number) => 0.5 * (erf((d + 0.5) / wide) - erf((d - 0.5) / wide));
-    share += (1 - rings) * across(dx) * across(dy);
+    const middle = (kept - diffracted.share) * across(dx) * across(dy);
+    share += (1 - rings) * (middle + wingAt(diffracted, far));
   }
   if (rings > 0) {
     let sum = 0;
@@ -86,15 +104,17 @@ export function pointShare(dx: number, dy: number, finest: number): number {
     for (const x of [-0.25, 0.25])
       for (const y of [-0.25, 0.25])
         sum += jinc((Math.PI * 1.22 * Math.hypot(dx + x, dy + y)) / finest) ** 2;
-    share += (rings * (Math.PI / 4) * (1.22 / finest) ** 2 * sum) / 4;
+    share += (kept * rings * (Math.PI / 4) * (1.22 / finest) ** 2 * sum) / 4;
   }
   return share;
 }
-/** …and how far out the rings' peaks have sunk to `faint` of a point's whole light, pixels: past that they needn't be drawn. */
-export function pointReach(finest: number, faint: number): number {
-  const least = 1.5 + 4 * GAUSSIAN * finest;
-  if (finest <= RINGS_FROM[0]) return least;
-  // Far out (2 J₁(x) / x)² peaks at 8 / (π x³).
+/** …and how far out it has sunk to `faint` of a point's whole light, pixels: past that it needn't be drawn. */
+export function pointReach(finest: number, faint: number, halo: Halo): number {
+  // Far out (2 J₁(x) / x)² peaks at 8 / (π x³), twice its mean.
   const x = ((1.22 / finest) ** 2 * (2 / faint)) ** (1 / 3);
-  return Math.max(least, (x * finest) / (Math.PI * 1.22));
+  const scattered = halo.slice(1).map((wing) => {
+    const over = wingAt(wing, 0) / faint;
+    return over > 1 ? wing.shoulder * Math.sqrt(over ** (2 / wing.slope) - 1) : 0;
+  });
+  return Math.max(1.5 + 4 * GAUSSIAN * finest, (x * finest) / (Math.PI * 1.22), ...scattered);
 }

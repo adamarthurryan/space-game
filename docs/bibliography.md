@@ -6,7 +6,7 @@ The outside sources the project has consulted, with the facts taken from each an
 
 Entry status, where it isn't plain "found": **likely** means a fitting record, but the citation in the repository is too thin to be sure it is the one meant; **not found**; **not a single source**.
 
-580 entries: 509 found, 52 likely, 2 not found, 17 not a single source; 348 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
+586 entries: 515 found, 52 likely, 2 not found, 17 not a single source; 352 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
 
 ## 0-9
 
@@ -64,13 +64,14 @@ Abramowitz, M.; Stegun, I. A. (eds.) (1964). Handbook of Mathematical Functions 
 
 Open access: <https://personal.math.ubc.ca/~cbm/aands/>
 
-*Note:* Pages 299 and 370 opened, and every number of 7.1.26, 9.4.4 and 9.4.6 compared with the code. 7.1.13 was not looked up.
+*Note:* Pages 299 and 370 opened, and every number of 7.1.26, 9.4.4 and 9.4.6 compared with the code. 7.1.13 was not looked up, and 6.1.15 and 6.1.37 are from memory.
 
 - 7.1.26: the error function as a polynomial times exp(−x²), to 1.5 × 10⁻⁷.
 - 9.4.4 and 9.4.6: Bessel's J₁ as polynomials, up to x = 3 and beyond it, to about 10⁻⁷. A telescope's pattern is made of it.
 - 7.1.13: bounds of the error function, which give the light of a twilight sky to some 5%.
+- 6.1.15 and 6.1.37: the gamma function's step from x to x + 1, and Stirling's series for it.
 
-Used in: `src/app/render/sensor/sensorPasses.ts`, `src/app/render/twilight.ts`, `src/model/sensing/optics.ts`
+Used in: `src/app/render/sensor/sensorPasses.ts`, `src/app/render/twilight.ts`, `src/model/sensing/halo.ts`, `src/model/sensing/optics.ts`
 
 ### Acuña 1999
 
@@ -115,8 +116,9 @@ Record: <https://doi.org/10.1163/9789004460409_mor2-b20773262>
 *Note:* Quoted from memory, and not read. The record is a library's catalogue entry of a reprint; the pages are from memory.
 
 - The light of a point through a round aperture falls as (2 J₁(x) / x)², with x = π × angle × aperture ÷ wavelength: a bright middle and rings, the first dark one at 1.22 wavelengths ÷ aperture.
+- Far out the rings' mean is wavelength ÷ (π³ × aperture × angle³) of the light in a steradian (worked out from that).
 
-Used in: `src/model/sensing/optics.ts`
+Used in: `src/model/sensing/halo.ts`, `src/model/sensing/optics.ts`
 
 ### Alken 2021
 
@@ -625,6 +627,18 @@ Open access: <https://arxiv.org/abs/1111.5019> · Record: <https://doi.org/10.10
 - Giants orbit a few per cent of M dwarfs.
 
 Used in: `planning/sprint-16c.md`
+
+### Born & Wolf 1980
+
+Born, M.; Wolf, E. (1980). Principles of Optics, 6th edition. Pergamon Press, Oxford.
+
+Record: <https://doi.org/10.1016/b978-0-08-026482-0.50010-4>
+
+*Note:* Quoted from memory, and not read. The record is of one chapter.
+
+- A round aperture sends 83.8% of a point's light within the first dark ring, and so 16.2% outside it.
+
+Used in: `src/model/sensing/halo.ts`, `src/model/sensing/sensing.test.ts`
 
 ### Bottke 2005
 
@@ -1413,6 +1427,18 @@ Open access: <https://petapixel.com/2024/08/09/iss-astronaut-captures-gorgeous-g
 
 Used in: `src/app/render/exposure.ts`
 
+### Dones 1993
+
+Dones, L.; Cuzzi, J. N.; Showalter, M. R. (1993). Voyager Photometry of Saturn's A Ring. Icarus 105, 184-215.
+
+Record: <https://doi.org/10.1006/icar.1993.1118>
+
+*Note:* Not read. The law was seen as Salo 2010 gives it.
+
+- Lumps of ice and rock send light back by the phase angle α as (π − α)^3.09, as Callisto does.
+
+Used in: `src/app/render/planetRings.ts`
+
 ### Dormand-Prince 5(4)
 
 Dormand, Prince (1980). A family of embedded Runge-Kutta formulae. J. Comput. Appl. Math. 6, 19-26.
@@ -2050,6 +2076,20 @@ Record: <https://doi.org/10.1002/9781444303698.ch2>
 - Water with no outlet leaves dissolved salts in rings by order of precipitation: lime and clay first and farthest out, then gypsum, then rock salt where the last brine stood (as commonly given; not read).
 
 Used in: `src/model/surface/kinds/salt.ts`
+
+### Hasan 1995
+
+Hasan, H.; Burrows, C. J. (1995). Telescope Image Modeling (TIM). Publications of the Astronomical Society of the Pacific 107, 289-298.
+
+Open access: <https://iopscience.iop.org/article/10.1086/133552/pdf> · Record: <https://doi.org/10.1086/133552>
+
+*Note:* Opened, and its equations 11 to 16 and 23 to 26 read. One factor of its equation 26, for the scattered part, doesn't fit its own statement that the three parts are alike at 1.35 µm and 194″; equations 11 to 14 do, and the code uses those.
+
+- What a mirror's ripples scatter goes as the angle to the power −2.5. Hubble's are 0.0096 waves of 633 nm in ripples under 120 mm, as measured in orbit from the 20th to about the 1,000th diffraction ring.
+- Far out, a round aperture's rings fall on the mean by the third power of the angle.
+- Dust covered about 1% of Hubble's mirror before launch, as specks of 10 to 500 µm whose number falls by the power 4.5 of their radius. It matters most past some 400″.
+
+Used in: `src/foundation/content/telescopes.ts`, `src/model/sensing/halo.ts`, `src/model/sensing/sensing.test.ts`
 
 ### Head 1992
 
@@ -3280,6 +3320,18 @@ Open access: <https://arxiv.org/abs/1204.2555> · Record: <https://doi.org/10.10
 - Tides or the disk push a resonant pair that loses eccentricity apart.
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/migration.ts`
+
+### Liu 2022
+
+Liu, Q.; Abraham, R.; Gilhuly, C. et al. (2022). A Method to Characterize the Wide-angle Point-Spread Function of Astronomical Images. The Astrophysical Journal 925, 219.
+
+Open access: <https://arxiv.org/abs/2110.11598> · Record: <https://doi.org/10.3847/1538-4357/ac32c6>
+
+*Note:* Opened for its fitted powers, 3.62, 2.90 and 1.89 from 5, 54 and 126″ out. Used only to compare with.
+
+- A telescope of camera lenses on the ground, with the air's own scatter, spreads light far out by about as much as Cassini's wide-angle camera: a fifth to one and a half times it between 0.06 and 0.3°, by our sum.
+
+Used in: `src/foundation/content/telescopes.ts`
 
 ### Lodders 2003
 
@@ -5146,6 +5198,20 @@ Open access: <https://ds9.si.edu/doc/ref/how.html>
 
 Used in: `src/model/sensing/stretch.ts`
 
+### Salo 2010
+
+Salo, H.; French, R. G. (2010). The opposition and tilt effects of Saturn's rings from HST observations. Icarus 210, 785-816.
+
+Open access: <https://arxiv.org/abs/1007.0349> · Record: <https://doi.org/10.1016/j.icarus.2010.07.002>
+
+*Note:* Opened; its phase laws (11 and 12), its section 5 and the B ring's rows of table 5 read.
+
+- The particles of Saturn's B ring send back 0.21, 0.4 and 0.57 of the light in all at 336, 555 and 814 nm, if they shine back as Callisto does.
+- At 814 nm and 6° from opposition the B ring has 0.426 of white ground's light from 4.5° high, and 0.558 from 26°.
+- Light scattered more than once adds 15% there at the most, and 5% at 336 nm. Particles that lie close and hide each other's shadows add about 30% more from 26° high than from 4.5°.
+
+Used in: `src/app/render/planetRings.ts`, `src/app/render/sensor/sensor.test.ts`
+
 ### Sasaki 2010
 
 Sasaki, Stewart, Ida (2010). Origin of the different architectures of the Jovian and Saturnian satellite systems. The Astrophysical Journal 714, 1052-1064.
@@ -6374,6 +6440,18 @@ Record: <https://doi.org/10.1126/science.1246753>
 - The Moon's strong magnetic field ended by 3.56 billion years ago.
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/evolution/processes.ts`
+
+### West 2010
+
+West, R.; Knowles, B.; Birath, E. et al. (2010). In-flight calibration of the Cassini imaging science sub-system cameras. Planetary and Space Science 58, 1475-1488.
+
+Open access (the patterns): <https://pds-rings.seti.org/holdings/volumes/COISS_0xxx/COISS_0011/calib/xpsf/> · Record: <https://doi.org/10.1016/j.pss.2010.07.006>
+
+*Note:* Opened, and the published patterns of the wide-angle camera through red, green and blue downloaded. The fit to them is ours: to 44% (rms) from 12 to 512 pixels.
+
+- How Cassini's wide-angle camera spreads a point's light out to 1.8°: 2.9 to 4.7% of it is in the halo. Our fit is 243 of the light in a steradian in the middle, a shoulder at 4.18 mrad, and a fall by the power 2.5.
+
+Used in: `src/foundation/content/telescopes.ts`, `src/model/sensing/sensing.test.ts`
 
 ### West 2011
 

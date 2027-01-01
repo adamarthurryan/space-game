@@ -3,7 +3,7 @@ import { dot, norm } from '../../../foundation/math/vec3';
 import { SENSOR_GRID, type FieldLimits, type View } from '../../../model/sensing';
 import { dragged } from './sensorInput';
 import { inPicture, lookAt, placeIn } from './sensorFrame';
-import { ringShare } from '../planetRings';
+import { ringLight, ringShare } from '../planetRings';
 
 const view = (field: number, offset: View['offset'] = [0, 0]): View => ({ field, offset });
 const at = (x: number, y: number, z: number) => ({ x, y, z });
@@ -63,6 +63,37 @@ describe("rings' light in real units", () => {
   it('a dense one is dark from behind, and less bright than white ground from the front', () => {
     expect(ringShare(5, 0.4, 0.4, false, 1)).toBeLessThan(0.01 * ringShare(5, 0.4, 0.4, true, 1));
     expect(ringShare(5, 1, 1, true, 0)).toBeCloseTo(1 / 3, 2);
+  });
+  it('a lump of ice shines back two times as much as a matt ball, and no more than it gets in all', () => {
+    expect(ringShare(5, 1, 1, true, 0, true) / ringShare(5, 1, 1, true, 0)).toBeCloseTo(1.98, 1);
+    const n = 2000;
+    let sum = 0;
+    // A thin sheet's share is the light sent back by its depth over four cosines.
+    for (let k = 0; k < n; k++) {
+      const phase = ((k + 0.5) * Math.PI) / n;
+      sum += ringShare(1e-6, 1, 1, true, phase, true) * Math.sin(phase) * (Math.PI / n) * 0.5;
+    }
+    expect((sum * 4) / 1e-6).toBeCloseTo(1, 3);
+  });
+  it("Saturn's B ring has most of the light that Hubble saw from it, short of what crowding adds", () => {
+    const rings = {
+      inner: 74_658,
+      outer: 136_780,
+      kind: 'bright',
+      composition: 'ice',
+      mass: 1.5e19,
+      opticalDepth: 1,
+    } as const;
+    // 6° from behind the eye Hubble saw 0.426 of white ground at 814 nm from 4.5° high, and 0.558 from 26° (Salo and French 2010, table 5). Ours has
+    // one value for both, by their albedo of 0.57: 0.34, which is 0.80 and 0.61 of them.
+    const s = Math.sin((26 * Math.PI) / 180);
+    const sheet = ringShare(2, s, s, true, (6 * Math.PI) / 180, true);
+    expect(0.57 * sheet).toBeGreaterThan(0.32);
+    expect(0.57 * sheet).toBeLessThan(0.36);
+    // Its own strip and one made here come out alike there.
+    expect(ringLight(rings, false).mean[0]).toBeCloseTo(0.457, 3);
+    expect(ringLight(rings, true).by[1]! * 0.181).toBeCloseTo(0.383, 3);
+    expect(ringLight({ ...rings, composition: 'rock' }, false).by).toEqual([1, 1, 1]);
   });
   it('has no step where the two sides of its formula meet', () => {
     expect(ringShare(0.5, 0.4, 0.40005, false, 1)).toBeCloseTo(

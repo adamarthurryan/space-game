@@ -14,7 +14,9 @@ import {
   balanceOf,
   blurPixels,
   electrons,
+  haloOf,
   histogramOf,
+  inPixels,
   noiseOf,
   pixelAngleOf,
   pointShare,
@@ -40,8 +42,9 @@ import { BodyTextures, browserLoader } from '../bodyTextures';
 import { registerDebug } from '../debugHandle';
 import { createGlowDrawer, reallyGlows } from '../glowMaterial';
 import { SurfaceTextures } from '../surfaceTextures';
+import { coreOf, SensorHalo } from './halo';
 import { PointSources, type PointLightSource } from './pointSource';
-import { SensorBodies, type SensorView } from './sensorBodies';
+import { SensorBodies, STAR_OVER, type SensorView } from './sensorBodies';
 import { BRIGHTEST_OF, SAMPLE_OF, SensorPasses } from './sensorPasses';
 
 /** ms between two pictures of something that doesn't change, and between two measurements of one that does. */
@@ -77,15 +80,19 @@ export class SensorRenderer {
   private readonly bodies: SensorBodies;
   private readonly passes: SensorPasses;
   private readonly points = new PointSources();
+  private readonly halo = new SensorHalo();
   private readonly host: HTMLElement;
   private readonly resize: ResizeObserver;
   /** Light per band; the same half blurred, and by channel; what each pixel counted; and the two small copies. */
   private readonly scene = target(HalfFloatType);
+  /** …and that of what is around the picture, smaller. */
+  private readonly around = target(HalfFloatType);
   private readonly half = target(HalfFloatType);
   private readonly light = target(HalfFloatType);
   private readonly counts = target(HalfFloatType);
   private readonly brightest = target(FloatType);
   private readonly sample = target(FloatType);
+  private readonly mix = new Matrix3();
   private width = 1;
   private raf = 0;
   private key: readonly unknown[] = [];
@@ -143,6 +150,7 @@ export class SensorRenderer {
     this.width = width;
     this.renderer.setSize(width, SENSOR_GRID, false);
     for (const t of [this.scene, this.half, this.light, this.counts]) t.setSize(width, SENSOR_GRID);
+    this.halo.setSize(width);
     const small = (t: WebGLRenderTarget, of: number) =>
       t.setSize(Math.floor(width / of), SENSOR_GRID / of);
     small(this.brightest, BRIGHTEST_OF);
@@ -231,19 +239,39 @@ export class SensorRenderer {
     );
     this.bodies.draw(this.renderer, seen, this.scene);
 
-    // The optics.
-    const u = this.passes.uniforms('optics');
-    const mix = u['uMix']!.value as Matrix3;
-    const blur = u['uBlur']!.value as Vector3;
+    if (seen.beyond) this.bodies.drawAround(this.renderer, seen, this.around);
+
+    // The optics: the blur, and the halo that it is short of.
+    const mix = this.mix;
     const [x, y, z] = filters[0]!.bands;
     if (colour) mix.identity();
     else mix.set(x, y, z, 0, 0, 0, 0, 0, 0);
-    blur.set(...(waves.map((w) => blurPixels(telescope, w, view)) as [number, number, number]));
+    const wings = waves.map((w) => inPixels(haloOf(telescope, w), pixel));
+    const u = this.passes.uniforms('optics');
+    const keep = u['uKeep']!.value as Vector3;
+    (u['uMix']!.value as Matrix3).copy(mix);
+    (u['uBlur']!.value as Vector3).set(
+      ...(waves.map((w) => blurPixels(telescope, w, view)) as [number, number, number]),
+    );
+    keep.set(1, 1, 1);
     u['uWay']!.value = [1, 0];
     this.passes.draw('optics', this.scene.texture, this.half);
-    mix.identity();
+    (u['uMix']!.value as Matrix3).identity();
+    keep.set(...coreOf(wings));
     u['uWay']!.value = [0, 1];
     this.passes.draw('optics', this.half.texture, this.light);
+    this.halo.draw(
+      this.passes,
+      {
+        scene: this.scene,
+        around: seen.beyond ? this.around : null,
+        mix,
+        star: seen.star && { light: times(seen.star, seen.unit), over: STAR_OVER },
+      },
+      wings,
+      this.half,
+      this.light,
+    );
 
     // The points, and the brightest pixel that they or a star make, which the picture itself may not hold.
     const finest = waves.map((w) => sharpness(telescope.aperture, w) / pixel) as [
@@ -254,7 +282,7 @@ export class SensorRenderer {
     const peak = (flux: Bands): Bands => {
       const [a, b, c] = channels(flux);
       const of = (light: number, k: 0 | 1 | 2) =>
-        (light / pixel ** 2) * pointShare(0, 0, finest[k]);
+        (light / pixel ** 2) * pointShare(0, 0, finest[k], wings[k]!);
       return [of(a, 0), of(b, 1), of(c, 2)];
     };
     const inside = seen.points.filter(
@@ -281,7 +309,7 @@ export class SensorRenderer {
       light: channels(flux).map((f) => (f / pixel ** 2) * seen.unit) as unknown as Bands,
     }));
     const faint = FAINT / Math.max(...per(guess));
-    const pointsDrawn = this.points.draw(this.renderer, this.light, points, finest, faint);
+    const pointsDrawn = this.points.draw(this.renderer, this.light, points, finest, faint, wings);
     this.last = { view: seen, points, pointsDrawn };
 
     if (measure || !this.measured) {
@@ -418,11 +446,20 @@ export class SensorRenderer {
     this.resize.disconnect();
     this.bodies.dispose();
     this.points.dispose();
+    this.halo.dispose();
     this.passes.dispose();
     this.textures.dispose();
     this.surfaces.dispose();
     this.glow.dispose();
-    for (const t of [this.scene, this.half, this.light, this.counts, this.brightest, this.sample])
+    for (const t of [
+      this.scene,
+      this.around,
+      this.half,
+      this.light,
+      this.counts,
+      this.brightest,
+      this.sample,
+    ])
       t.dispose();
     this.renderer.dispose();
     // A browser keeps a few contexts at most, and frees one only when it likes.

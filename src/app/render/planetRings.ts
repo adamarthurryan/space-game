@@ -102,10 +102,26 @@ export function lightRings(
 }
 
 /**
- * The share that a flat sheet of many matt balls gives back of its star's light, over white ground square to it, to an eye on its lit side
+ * How much more than evenly a ring's particle sends back at a phase angle, rad. A matt ball's (Lambert); or, for the lumps of ice and rock of
+ * bright rings, which shine back where the light came from far more than a matt ball does, (π − α)^3.09, as Callisto does (Dones et al. 1993,
+ * as given by Salo and French 2010, arXiv:1007.0349, with the albedo that goes with it: `RING_ALBEDO`).
+ */
+const sentBack = (phase: number, lumps: boolean): number =>
+  lumps
+    ? LUMPS * (Math.PI - phase) ** LUMPS_POWER
+    : (8 / (3 * Math.PI)) * (Math.sin(phase) + (Math.PI - phase) * Math.cos(phase));
+const LUMPS_POWER = 3.09;
+/** What makes its mean over all ways 1, worked out by adding up. */
+const LUMPS = 5.2762 / Math.PI ** LUMPS_POWER;
+
+/**
+ * The share that a flat sheet of many particles gives back of its star's light, over white ground square to it, to an eye on its lit side
  * (`lit`) or through to one on the other: light scattered once (Chandrasekhar 1960, *Radiative Transfer*, as for Saturn's rings in
- * arXiv:1310.2966), by balls with Lambert's phase law. `depth` is its optical depth, `toStar` and `toEye` the cosines from its pole
- * (over 0), `phase` the angle between the two (rad). Light scattered more often is left out, so dense, pale rings are somewhat too dim.
+ * arXiv:1310.2966), by matt balls or by `lumps` (`sentBack`), for particles that lose none. `depth` is its optical depth, `toStar` and `toEye`
+ * the cosines from its pole (over 0), `phase` the angle between the two (rad). Left out, both for Saturn's B ring from Salo and French 2010:
+ * light scattered more often (some 15% in red and 5% in near ultraviolet, at the most), and that lumps lie close together and hide each
+ * other's shadows from an eye with the star behind it. So at 814 nm and 6° from there ours has 0.80 of the light Hubble measured from 4.5°
+ * high, and 0.61 from 26°.
  */
 export function ringShare(
   depth: number,
@@ -113,16 +129,16 @@ export function ringShare(
   toEye: number,
   lit: boolean,
   phase: number,
+  lumps = false,
 ): number {
   const s = Math.max(toStar, 1e-4);
   const e = Math.max(toEye, 1e-4);
-  const ball = (8 / (3 * Math.PI)) * (Math.sin(phase) + (Math.PI - phase) * Math.cos(phase));
   const way = lit
     ? (s / (s + e)) * (1 - Math.exp(-depth * (1 / s + 1 / e)))
     : Math.abs(s - e) < 1e-4
       ? (depth / e) * Math.exp(-depth / e)
       : (s / (s - e)) * (Math.exp(-depth / s) - Math.exp(-depth / e));
-  return (ball / 4) * way;
+  return (sentBack(phase, lumps) / 4) * way;
 }
 /** How much of what is behind them a strip hides on the mean (`ringStripPixels`), which `ringShare` is then shared out by. */
 export const stripAlpha = ({ kind, opticalDepth }: Rings): number =>
@@ -152,6 +168,36 @@ export function ringTint({ composition, kind }: Rings): readonly [number, number
   // A bright one's shade runs from 0.78 to 1, before sRGB's curve.
   const shade = kind === 'bright' ? 0.89 ** 2.2 : 1;
   return [red * shade, green * shade, blue * shade];
+}
+
+/**
+ * The share of light that the particles of Saturn's B ring send back in all, by band: 0.21, 0.4 and 0.57 at 336, 555 and 814 nm (Salo and
+ * French 2010, as above), read off between those at the bands' middles, 642, 535 and 455 nm.
+ */
+const RING_ALBEDO = [0.457, 0.383, 0.313] as const;
+/**
+ * What Saturn's own strip has on the mean there, 100,000 to 117,500 km out, linear: measured. It is how bright the rings looked in a
+ * picture, and not this.
+ */
+const SATURNS_STRIP = [0.213, 0.181, 0.16] as const;
+/** …and over the whole of it. */
+const SATURNS_MEAN = [0.139, 0.12, 0.114] as const;
+
+/**
+ * In real units (sprint 16e): what a strip's colours are multiplied by, and what it then sends back on the mean. `own` is for Saturn, which
+ * has a strip of its own. Ice made here is as bright as Saturn's B ring; rock and dust are as their colours are, and faint rings too.
+ */
+export function ringLight(
+  rings: Rings,
+  own: boolean,
+): { by: readonly number[]; mean: readonly number[] } {
+  if (own) {
+    const by = RING_ALBEDO.map((a, k) => a / SATURNS_STRIP[k]!);
+    return { by, mean: SATURNS_MEAN.map((m, k) => m * by[k]!) };
+  }
+  const mean = ringTint(rings);
+  if (rings.kind === 'faint' || rings.composition !== 'ice') return { by: [1, 1, 1], mean };
+  return { by: RING_ALBEDO.map((a, k) => a / mean[k]!), mean: RING_ALBEDO };
 }
 
 const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);

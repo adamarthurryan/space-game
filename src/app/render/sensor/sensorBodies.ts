@@ -32,14 +32,15 @@ import {
 } from '../../../model/sensing';
 import type { Body, BodyId, BodySystem } from '../../../model/system/body';
 import type { SurfaceDetail } from '../../store/settings';
-import { bodyStyle, meanReflectance } from '../bodyStyle';
+import { bodyStyle, meanReflectance, RINGS_BY_ID } from '../bodyStyle';
 import type { BodyTextures } from '../bodyTextures';
 import { BodyLayer, type BodyMesh } from '../layers/BodyLayer';
 import { createMapFrame, updateFrameBodies, type MapFrame } from '../mapFrame';
 import { drawnReach, SHAPE_FROM_PX } from '../minorBody';
-import { ringShare, ringTint, stripAlpha } from '../planetRings';
+import { ringLight, ringShare, stripAlpha } from '../planetRings';
 import { MAP_LIFT } from '../starMaterial';
 import type { SurfaceTextures } from '../surfaceTextures';
+import { AROUND, AROUND_OF, aroundSize } from './halo';
 import { inPicture, lookAt, placeIn, type Placed, type SensorFrame } from './sensorFrame';
 
 /**
@@ -49,12 +50,12 @@ import { inPicture, lookAt, placeIn, type Placed, type SensorFrame } from './sen
 const BRIGHT = 4096;
 /** What is brighter than anything a float16 holds (a star beside its planets) is drawn as this. */
 const TOO_BRIGHT = 60_000;
+/** …and what is over this is a star, in the picture's units: its map makes it uneven, and no lit ground comes near. */
+export const STAR_OVER = 2 * BRIGHT;
 /** Body radii: from farther away than this a body is drawn as from here, through a narrower view, so that float32s on the GPU can tell its hills. */
 const NEAR_ENOUGH = 500;
 /** The mean light of the Sun's map, which every star wears, once it is greyed (`desaturateMap`): measured. */
 const STAR_MAP_MEAN = 0.361 * MAP_LIFT;
-/** Pixels: how far off the picture a point's own light can still reach into it. */
-const GLARE = SENSOR_GRID;
 
 /** A body too small to show a disc, where it is in the picture. */
 export interface SeenPoint {
@@ -76,6 +77,12 @@ export interface SensorView {
   seen: Seen[];
   /** How many of the picture's units a W/m²/sr is. */
   unit: number;
+  /** Whether any disc is off the picture, all of it or a part, near enough to shed light into it (`AROUND`). */
+  beyond: boolean;
+  /**
+   * W/m²/sr in each band of a star that shows a disc, in the picture or beside it: more than the picture can hold (`STAR_OVER`). Null without one.
+   */
+  star: Bands | null;
   /** W/m²/sr in each band: no lit ground or star shown as a disc is brighter than this. */
   brightest: Bands;
 }
@@ -118,12 +125,9 @@ export class SensorBodies {
   private readonly stars: number[];
   private readonly children: number[][];
   /** One body at a time, smoothed at its edges, with how much of what is behind it it hides. */
-  private readonly one = new WebGLRenderTarget(1, 1, {
-    type: HalfFloatType,
-    samples: 4,
-    minFilter: NearestFilter,
-    magFilter: NearestFilter,
-  });
+  private readonly one = single();
+  /** The same for the picture's surroundings, which are drawn small. */
+  private readonly oneAround = single();
   private readonly laid: { scene: Scene; camera: OrthographicCamera; material: RawShaderMaterial };
   /** By `order`, this frame: where from the ship, and the light of each star there. */
   private at: Vec3[] = [];
@@ -149,7 +153,6 @@ export class SensorBodies {
       const parent = system.bodies[id]!.parentId;
       if (parent !== null) this.children[indexOf[parent]!]!.push(i);
     });
-    this.one.scissorTest = true;
     const material = new RawShaderMaterial({
       glslVersion: GLSL3,
       uniforms: { uOne: { value: this.one.texture } },
@@ -197,7 +200,7 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
       all = sum(all, pointFlux(body, light, phase, distance));
       if (!rings) return;
       const [sheet, toEye] = this.ringLight(this.layer.bodies[i]!, this.at[s]!, from);
-      const tint = ringTint(rings);
+      const tint = ringLight(rings, this.body(i).id in RINGS_BY_ID).mean;
       const area = (Math.PI * (rings.outer ** 2 - rings.inner ** 2) * toEye) / distance ** 2;
       all = sum(
         all,
@@ -221,7 +224,15 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
     };
     const [s, e] = [cosine(star), cosine(eye)];
     const phase = angleAt(at, star, eye);
-    const share = ringShare(body.rings!.opticalDepth, Math.abs(s), Math.abs(e), s * e > 0, phase);
+    const { opticalDepth, kind } = body.rings!;
+    const share = ringShare(
+      opticalDepth,
+      Math.abs(s),
+      Math.abs(e),
+      s * e > 0,
+      phase,
+      kind === 'bright',
+    );
     return [share, Math.abs(e)];
   }
 
@@ -267,9 +278,11 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
         const p = placed[i]!;
         return (
           p.disc >= SHAPE_FROM_PX &&
-          inPicture(looks, p, (p.disc * reaches[i]!) / this.body(i).radius)
+          inPicture(looks, p, (p.disc * reaches[i]!) / this.body(i).radius + AROUND)
         );
       });
+    const inside = (i: number) =>
+      inPicture(looks, placed[i]!, (placed[i]!.disc * reaches[i]!) / this.body(i).radius);
 
     frame.camera.width = width;
     frame.camera.height = SENSOR_GRID;
@@ -290,7 +303,7 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
     layer.update(frame, { surfaceDetail: detail, bareGround: false });
     for (const { mesh } of layer.bodies) mesh.visible = false;
     this.discs = discs
-      .map((i) => ({ i, placed: placed[i]!, reach: reaches[i]! }))
+      .map((i) => ({ i, placed: placed[i]!, reach: reaches[i]!, inside: inside(i) }))
       .sort((a, b) => b.placed.distance - a.placed.distance);
 
     const points: SeenPoint[] = [];
@@ -300,8 +313,8 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
       const note = (as: Seen['as']) => seen.push({ id, as, x, y, distance, disc });
       const at = this.at[i]!;
       const hidden = discs.some((k) => k !== i && hides(this.at[k]!, this.body(k).radius, at));
-      if (discs.includes(i)) return note(hidden ? 'hidden' : 'disc');
-      if (disc >= SHAPE_FROM_PX || !inPicture(looks, placed[i]!, GLARE)) return;
+      if (discs.includes(i)) return inside(i) && note(hidden ? 'hidden' : 'disc');
+      if (disc >= SHAPE_FROM_PX || !inPicture(looks, placed[i]!, AROUND)) return;
       note(hidden ? 'hidden' : 'point');
       if (!hidden) points.push({ id, x, y, flux: this.flux(i, HERE), star: !!this.body(i).star });
     });
@@ -320,9 +333,27 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
     for (const p of points)
       if (p.star === isStar) reference = most(reference, times(p.flux, 1 / sky));
     const top = Math.max(...reference) || Math.max(...stars) || 1;
-    return { frame: looks, points, seen, unit: BRIGHT / top, brightest: most(ground, stars) };
+    return {
+      frame: looks,
+      points,
+      seen,
+      unit: BRIGHT / top,
+      beyond: this.discs.some(({ placed: p, reach, i }) => {
+        const r = (p.disc * reach) / this.body(i).radius;
+        // Nearer than its middle's plane, it may be anywhere.
+        return !(
+          p.depth > 0 &&
+          p.x - r >= 0 &&
+          p.x + r <= width &&
+          p.y - r >= 0 &&
+          p.y + r <= SENSOR_GRID
+        );
+      }),
+      star: Math.max(...stars) > 0 ? stars : null,
+      brightest: most(ground, stars),
+    };
   }
-  private discs: { i: number; placed: Placed; reach: number }[] = [];
+  private discs: { i: number; placed: Placed; reach: number; inside: boolean }[] = [];
 
   /** km: how far from its middle anything drawn of a body is. */
   private reachOf(i: number): number {
@@ -337,14 +368,49 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
   }
 
   /** Draws what `look` found into a picture of the grid's size, which it clears first. */
-  draw(renderer: WebGLRenderer, { frame, unit }: SensorView, to: WebGLRenderTarget): void {
-    const { one, layer, camera } = this;
+  draw(renderer: WebGLRenderer, view: SensorView, to: WebGLRenderTarget): void {
+    const inside = this.discs.filter((d) => d.inside);
+    this.lay(renderer, view, inside, to, this.one, { scale: 1, x: 0, y: 0 });
+  }
+
+  /**
+   * The same with what is around it, out to `AROUND` pixels, an 8th as large (`aroundSize`): what the halo of things off the picture is made
+   * from. In the picture itself it isn't used, so it holds only what goes past its edges.
+   */
+  drawAround(renderer: WebGLRenderer, view: SensorView, to: WebGLRenderTarget): void {
+    const { width, height } = aroundSize(view.frame.width);
+    if (to.width !== width || to.height !== height) to.setSize(width, height);
+    const at = { scale: 1 / AROUND_OF, x: AROUND / AROUND_OF, y: AROUND / AROUND_OF };
+    this.lay(renderer, view, this.discs, to, this.oneAround, at);
+  }
+
+  /** Draws discs over one another, by a picture's frame made smaller by `at.scale` and moved by `at.x` and `at.y` of its pixels. */
+  private lay(
+    renderer: WebGLRenderer,
+    { frame, unit }: SensorView,
+    discs: typeof this.discs,
+    to: WebGLRenderTarget,
+    one: WebGLRenderTarget,
+    at: { scale: number; x: number; y: number },
+  ): void {
+    const { layer, camera } = this;
+    const { width, height } = to;
     renderer.setRenderTarget(to);
     renderer.clear();
     if (one.width !== to.width || one.height !== to.height) one.setSize(to.width, to.height);
-    const { forward, right, up, width, focal } = frame;
+    const { forward, right, up } = frame;
+    const focal = frame.focal * at.scale;
+    // Where the line of sight is, from the middle, in halves of the size.
+    const aside = (2 * (at.x + (frame.width / 2) * at.scale)) / width - 1;
+    const above = (2 * (at.y + (SENSOR_GRID / 2) * at.scale)) / height - 1;
     camera.matrixAutoUpdate = false;
-    for (const { i, placed, reach } of this.discs) {
+    for (const { i, placed: full, reach } of discs) {
+      const placed: Placed = {
+        ...full,
+        x: at.x + full.x * at.scale,
+        y: at.y + full.y * at.scale,
+        disc: full.disc * at.scale,
+      };
       const b = layer.bodies[i]!;
       const { radius } = b.body;
       const depth = nearer(placed.depth, radius);
@@ -380,11 +446,11 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
       camera.projectionMatrix.set(
         (2 * f) / width,
         0,
+        -aside,
         0,
         0,
-        0,
-        (2 * f) / SENSOR_GRID,
-        0,
+        (2 * f) / height,
+        -above,
         0,
         0,
         0,
@@ -398,7 +464,7 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 
       this.light(i, unit);
-      const box = boxOf(placed, (placed.disc * reach) / radius, width);
+      const box = boxOf(placed, (placed.disc * reach) / radius, width, height);
       one.scissor.set(...box);
       b.mesh.visible = true;
       renderer.setRenderTarget(one);
@@ -454,18 +520,31 @@ void main() { outColor = texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 ); }`,
       this.stars.forEach((s, k) => {
         all = sum(all, times(lights[k]!, this.ringLight(b, at[s]!, HERE)[0] / Math.PI));
       });
-      setColour(b.rings.material.color, all, unit / stripAlpha(rings));
+      const { by } = ringLight(rings, b.body.id in RINGS_BY_ID);
+      const own = all.map((v, k) => v * by[k]!) as unknown as Bands;
+      setColour(b.rings.material.color, own, unit / stripAlpha(rings));
     }
   }
 
   dispose(): void {
     this.layer.dispose();
     this.one.dispose();
+    this.oneAround.dispose();
     this.laid.material.dispose();
     (this.laid.scene.children[0] as Mesh).geometry.dispose();
   }
 }
 
+const single = (): WebGLRenderTarget => {
+  const t = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    samples: 4,
+    minFilter: NearestFilter,
+    magFilter: NearestFilter,
+  });
+  t.scissorTest = true;
+  return t;
+};
 const pole = new Vector3();
 /** How far away a body is drawn from, along the line of sight. */
 const nearer = (depth: number, radius: number): number => Math.min(depth, NEAR_ENOUGH * radius);
@@ -491,12 +570,13 @@ function boxOf(
   { x, y, depth }: Placed,
   reach: number,
   width: number,
+  height: number,
 ): [number, number, number, number] {
   // A view from close by stretches what is off its middle.
   const r = 1.3 * reach + 4;
-  if (!(depth > 0 && r < 4 * SENSOR_GRID)) return [0, 0, width, SENSOR_GRID];
+  if (!(depth > 0 && r < 4 * height)) return [0, 0, width, height];
   const from = (v: number, end: number) => Math.min(end, Math.max(0, Math.floor(v)));
   const [x0, x1] = [from(x - r, width), from(x + r, width)];
-  const [y0, y1] = [from(y - r, SENSOR_GRID), from(y + r, SENSOR_GRID)];
+  const [y0, y1] = [from(y - r, height), from(y + r, height)];
   return [x0, y0, x1 - x0, y1 - y0];
 }

@@ -350,17 +350,25 @@ const TWINS = [
     },
   },
   {
-    name: "sensors: a point's light, pixel by pixel",
+    name: "sensors: a point's light, pixel by pixel, with its halo",
     cases: [0.1, 1, 2, 2.6, 3.5, 4, 8].flatMap((finest) =>
-      [0, 0.5, 1, 2.3, 5, 9, 40].flatMap((x) => [0, 0.4, 3].map((y) => [x, y, finest])),
+      [0, 0.5, 1, 2.3, 5, 9, 40, 900].flatMap((x) =>
+        [0, 0.4, 3].flatMap((y) => [0.05, 1200].map((shoulder) => [x, y, finest, shoulder])),
+      ),
     ),
     async setup() {
       const { POINT_SHARE } = await import('/src/app/render/sensor/sensorPasses.ts');
       const { pointShare } = await import('/src/model/sensing/index.ts');
       return {
         code: POINT_SHARE,
-        main: 'gl_FragColor = vec4( pointShare( a.xy, a.z ), 0.0, 0.0, 0.0 );',
-        twin: ([x, y, finest]) => [pointShare(x, y, finest)],
+        main: 'gl_FragColor = vec4( pointShare( a.xy, a.z, vec3[ 3 ]( vec3( 0.16, a.z, 3.0 ), vec3( 0.02, a.w, 2.5 ), vec3( 0.01, 9.0 * a.w, 3.0 ) ) ), 0.0, 0.0, 0.0 );',
+        twin: ([x, y, finest, shoulder]) => [
+          pointShare(x, y, finest, [
+            { share: 0.16, shoulder: finest, slope: 3 },
+            { share: 0.02, shoulder, slope: 2.5 },
+            { share: 0.01, shoulder: 9 * shoulder, slope: 3 },
+          ]),
+        ],
       };
     },
   },
@@ -825,6 +833,124 @@ async function sensorBlur(page, check) {
   );
 }
 
+/**
+ * …and its halo (step 11b): a bright pixel in a picture of the real size, and a bright patch outside it, drawn through `SensorHalo`, against the
+ * formula (`wingAt`) at distances from 3 to 1,000 pixels; for telescopes and zooms from a halo finer than a pixel to one wider than the picture.
+ */
+async function sensorHalo(page, check) {
+  const cases = await page.evaluate(async () => {
+    const { THREE, renderer } = window.lab;
+    const { SensorPasses } = await import('/src/app/render/sensor/sensorPasses.ts');
+    const halo = await import('/src/app/render/sensor/halo.ts');
+    const m = await import('/src/model/sensing/index.ts');
+    const { TELESCOPES } = await import('/src/foundation/content/telescopes.ts');
+    const [width, height] = [1201, 1024];
+    const target = (w, h, type = THREE.HalfFloatType) =>
+      new THREE.WebGLRenderTarget(w, h, {
+        type,
+        depthBuffer: false,
+        minFilter: THREE.NearestFilter,
+        magFilter: THREE.NearestFilter,
+      });
+    // As `SensorRenderer`'s: each pass says for itself whether it adds.
+    const { autoClear } = renderer;
+    renderer.autoClear = false;
+    const passes = new SensorPasses(renderer);
+    const drawn = new halo.SensorHalo();
+    drawn.setSize(width);
+    const light = (w, h, at, side) => {
+      const t = target(w, h);
+      renderer.setRenderTarget(t);
+      renderer.setClearColor(0x000000, 1);
+      renderer.clear();
+      renderer.setClearColor(new THREE.Color().setRGB(40_000, 20_000, 10_000), 1);
+      t.scissorTest = true;
+      t.scissor.set(at[0], at[1], side, side);
+      renderer.setRenderTarget(t);
+      renderer.clear();
+      renderer.setClearColor(0x000000, 1);
+      return t;
+    };
+    const [half, to] = [target(width, height), target(width, height, THREE.FloatType)];
+    const black = light(width, height, [0, 0], 0);
+    const point = light(width, height, [83, 301], 1);
+    const around = halo.aroundSize(width);
+    // Two of its pixels a side: 16 of the picture's, whose middle is 120 pixels left of it and at a height of 400.
+    const beside = light(around.width, around.height, [112, 177], 2);
+    const out = new Float32Array(4 * width * height);
+    const draw = (telescope, wave, pixel, scene, outside) => {
+      const wings = [1, 0.8, 0.7].map((k) => m.inPixels(m.haloOf(telescope, wave * k), pixel));
+      renderer.setRenderTarget(to);
+      renderer.clear();
+      const mix = new THREE.Matrix3();
+      drawn.draw(passes, { scene, around: outside, mix, star: null }, wings, half, to);
+      renderer.readRenderTargetPixels(to, 0, 0, width, height, out);
+      return wings;
+    };
+    const off = (wings, from, all, far) => {
+      // The mean of 16 places round it, as a ring is what is asked for; the worst over distances and bands.
+      let worst = [0, 0];
+      for (const d of far)
+        for (const k of [0, 1, 2]) {
+          const errors = [];
+          for (let way = 0; way < 16; way++) {
+            const x = Math.round(from[0] + d * Math.cos((way * Math.PI) / 8));
+            const y = Math.round(from[1] + d * Math.sin((way * Math.PI) / 8));
+            if (x < 0 || y < 0 || x >= width || y >= height) continue;
+            const r = Math.hypot(x - from[0], y - from[1]);
+            const want = wings[k].reduce((s, w) => s + m.wingAt(w, r), 0) * all[k];
+            errors.push(out[4 * (y * width + x) + k] / want - 1);
+          }
+          if (errors.length === 0) continue;
+          const mean = errors.reduce((a, b) => a + b) / errors.length;
+          if (Math.abs(mean) > Math.abs(worst[0])) worst = [mean, d, k];
+        }
+      return worst;
+    };
+    const far = [3, 4, 6, 9, 14, 20, 30, 45, 70, 100, 150, 220, 330, 500, 700, 1000];
+    const results = [];
+    for (const [id, finest] of [
+      ['class-30m', 0.001],
+      ['hubble-class', 0.05],
+      ['hubble-class', 1],
+      ['class-1m', 8],
+      ['refractor-100mm', 0.5],
+      ['close-range-camera', 8],
+    ]) {
+      const telescope = TELESCOPES.find((t) => t.id === id);
+      const wave = 640e-9;
+      const pixel = m.sharpness(telescope.aperture, wave) / finest;
+      // A halo whose pixels are finer than the bell curves it is made of isn't drawn nearer than its middle.
+      const near = far.filter((d) => d >= 1.5 * finest);
+      const all = [40_000, 20_000, 10_000];
+      const start = performance.now();
+      const wings = draw(telescope, wave, pixel, point, null);
+      const ms = performance.now() - start;
+      const inside = off(wings, [83, 301], all, near);
+      const from = [8 * 113 - halo.AROUND, 8 * 178 - halo.AROUND];
+      draw(telescope, wave, pixel, black, beside);
+      const outside = off(
+        wings,
+        [from[0] - 0.5, from[1] - 0.5],
+        all.map((v) => 256 * v),
+        [180, 300, 500, 700, 1000],
+      );
+      results.push({ id, finest, inside, outside, ms });
+    }
+    for (const t of [half, to, black, point, beside]) t.dispose();
+    drawn.dispose();
+    passes.dispose();
+    renderer.autoClear = autoClear;
+    renderer.setRenderTarget(null);
+    return results;
+  });
+  for (const { id, finest, inside, outside, ms } of cases)
+    check(
+      Math.abs(inside[0]) < 0.08 && Math.abs(outside[0]) < 0.04,
+      `1. the sensors' halo of the ${id}, where the finest detail is ${finest} px, is within ${(100 * inside[0]).toFixed(1)}% of its formula (at ${inside[1]} px), and ${(100 * outside[0]).toFixed(1)}% from outside the picture (at ${outside[1]} px); ${ms.toFixed(0)} ms`,
+    );
+}
+
 // ---- 2. Worlds ----------------------------------------------------------------------------------
 
 /**
@@ -1051,6 +1177,7 @@ await smoke('shaders', async (page, check) => {
     await twins(page, check);
     await realGlowDrawer(page, check);
     await sensorBlur(page, check);
+    await sensorHalo(page, check);
     await glowDrawer(page, check);
     await auroraSum(page, check);
   }

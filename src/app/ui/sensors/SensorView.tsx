@@ -15,7 +15,7 @@ import { Notifications } from '../alarms/Notifications';
 import { withUnits } from '../layout/Readout';
 import { SurfaceProgress } from '../map/SurfaceProgress';
 import { useFormat } from '../useFormat';
-import { finestDetail, formatSkyAngle, NO_SHIPS, spanAt } from './sensorText';
+import { finestDetail, formatSkyAngle, formatSpan, NO_SHIPS, spanAt } from './sensorText';
 import styles from './SensorView.module.css';
 
 /**
@@ -51,7 +51,8 @@ export function SensorView() {
           {sight && (
             <p>
               {withUnits(f.distance(sight.distance))} away · {formatSkyAngle(sight.angularDiameter)}{' '}
-              wide · finest detail {withUnits(f.distance(spanAt(finest, sight.distance)))}
+              wide · finest detail{' '}
+              {withUnits(formatSpan(spanAt(finest, sight.distance), f.distance))}
             </p>
           )}
           {before !== null && <p>{world.system.bodies[before]!.name} is in the way.</p>}

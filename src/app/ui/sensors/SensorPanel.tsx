@@ -34,6 +34,7 @@ import {
   formatElectrons,
   formatExposure,
   formatSkyAngle,
+  formatSpan,
   magnificationText,
   NO_SHIPS,
   parseElectrons,
@@ -226,7 +227,12 @@ function Controls({ ship }: { ship: string }) {
               ? [['Magnification', magnificationText(view)] as [string, string]]
               : []),
             ...(sight
-              ? [[`At ${name}`, f.distance(spanAt(view.field, sight.distance))] as [string, string]]
+              ? [
+                  [`At ${name}`, formatSpan(spanAt(view.field, sight.distance), f.distance)] as [
+                    string,
+                    string,
+                  ],
+                ]
               : []),
           ]}
         />
@@ -351,7 +357,7 @@ function Controls({ ship }: { ship: string }) {
             sensor,
             settings.filter,
             sight && { name, distance: sight.distance },
-            f.closeDistance,
+            f.distance,
           )}
           label="Facts"
         />

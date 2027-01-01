@@ -3,18 +3,21 @@
  * whole grid. What a sensor does to the light is `model/sensing/`'s; its formulas are here in GLSL too: change both together
  * (`test/smoke/shaders.mjs` compares them).
  *
- * scene (`SensorBodies`) → `optics` across, then down, and points added (`pointSource.ts`) → `counts` → `shown`; and two small
- * copies to be read back, `brightest` and `sample`.
+ * scene (`SensorBodies`) → `optics` across, then down, the halo added (`halo.ts`, by `shrink`, `spread` and `enlarge`) and then points
+ * (`pointSource.ts`) → `counts` → `shown`; and two small copies to be read back, `brightest` and `sample`.
  *
  * **Another sensor** is another step in place of `counts` (and of `shown`, if it has no stretch): it starts from the same picture, sharp as the
  * optics let it be and in real light.
  */
 
 import {
+  AddEquation,
+  CustomBlending,
   GLSL3,
   Matrix3,
   Mesh,
   NoBlending,
+  OneFactor,
   OrthographicCamera,
   PlaneGeometry,
   RawShaderMaterial,
@@ -87,12 +90,28 @@ float erf( const in float x ) {
 float across( const in float d, const in float wide ) {
   return 0.5 * ( erf( ( d + 0.5 ) / wide ) - erf( ( d - 0.5 ) / wide ) );
 }
-float pointShare( const in vec2 d, const in float finest ) {
+// A wing is its share, its shoulder in pixels and its slope.
+float wingAt( const in vec3 wing, const in float far ) {
+  float t = far / wing.y;
+  return wing.x * ( wing.z - 2.0 ) / ( 6.283185307 * wing.y * wing.y ) * pow( 1.0 + t * t, - 0.5 * wing.z );
+}
+vec3 softened( const in vec3 wing ) {
+  float shoulder = sqrt( wing.y * wing.y + 0.25 );
+  return vec3( wing.x * pow( wing.y / shoulder, wing.z - 2.0 ), shoulder, wing.z );
+}
+float pointShare( const in vec2 d, const in float finest, const in vec3 wings[ 3 ] ) {
   float rings = smoothstep( ${RINGS_FROM[0].toFixed(1)}, ${RINGS_FROM[1].toFixed(1)}, finest );
-  float share = 0.0;
+  float far = length( d );
+  vec3 diffracted = softened( wings[ 0 ] );
+  vec3 rough = softened( wings[ 1 ] );
+  vec3 dust = softened( wings[ 2 ] );
+  float kept = 1.0 - rough.x - dust.x;
+  float share = wingAt( rough, far ) + wingAt( dust, far );
   if ( rings < 1.0 ) {
     float wide = max( 0.344262295 * finest, 1e-3 ) * 1.414213562;
-    share += ( 1.0 - rings ) * across( d.x, wide ) * across( d.y, wide );
+    share += ( 1.0 - rings ) * wingAt( diffracted, far );
+    if ( far < 6.0 * wide + 1.5 )
+      share += ( 1.0 - rings ) * ( kept - diffracted.x ) * across( d.x, wide ) * across( d.y, wide );
   }
   if ( rings > 0.0 ) {
     float k = 3.832743037 / finest;
@@ -101,7 +120,7 @@ float pointShare( const in vec2 d, const in float finest ) {
       jinc( k * length( d + vec2( - 0.25, 0.25 ) ) ),
       jinc( k * length( d + vec2( 0.25, - 0.25 ) ) ),
       jinc( k * length( d + vec2( 0.25, 0.25 ) ) ) );
-    share += rings * 0.785398163 * 1.4884 / ( finest * finest ) * dot( j, j ) * 0.25;
+    share += kept * rings * 0.785398163 * 1.4884 / ( finest * finest ) * dot( j, j ) * 0.25;
   }
   return share;
 }
@@ -120,11 +139,12 @@ export const SAMPLE_OF = 4;
 const SHADERS = {
   /**
    * The mix of the scene's three bands that each channel of the picture counts (`uMix`), and one way of the blur, by a Gaussian as
-   * wide as each channel's wavelength makes it.
+   * wide as each channel's wavelength makes it, times what is kept of it (`uKeep`).
    */
   optics: /* glsl */ `${HEAD}
 uniform mat3 uMix;
 uniform vec3 uBlur;
+uniform vec3 uKeep;
 uniform ivec2 uWay;
 void main() {
   ivec2 at = ivec2( gl_FragCoord.xy );
@@ -138,7 +158,85 @@ void main() {
     sum += w * ( uMix * texelFetch( uFrom, clamp( at + i * uWay, ivec2( 0 ), last ), 0 ).rgb );
     all += w;
   }
-  outColor = vec4( sum / all, 1.0 );
+  outColor = vec4( uKeep * sum / all, 1.0 );
+}`,
+
+  /**
+   * Half the size, each pixel by 4 × 4 of the larger one's. The first copy takes the channels from the bands (`uMix`) and is in units of its own
+   * (`uUnit`), in which a star that the scene couldn't hold (over `uOver`) has its true light (`uStar`). The one where the picture's
+   * surroundings begin (`uWide`) has them from `uAround`, a scene in its own size.
+   */
+  shrink: /* glsl */ `${HEAD}
+uniform sampler2D uAround;
+uniform mat3 uMix;
+uniform vec3 uStar;
+uniform float uOver;
+uniform float uUnit;
+uniform bool uWide;
+uniform bool uHasAround;
+uniform ivec2 uOffset;
+uniform mat3 uAroundMix;
+uniform float uAroundUnit;
+vec3 held( const in vec3 light ) {
+  return max( light.r, max( light.g, light.b ) ) > uOver ? uStar : light;
+}
+void main() {
+  ivec2 at = ivec2( gl_FragCoord.xy );
+  ivec2 size = textureSize( uFrom, 0 );
+  ivec2 from = 2 * at - uOffset;
+  if ( uWide && ( any( lessThan( from, ivec2( 0 ) ) ) || any( greaterThanEqual( from + 1, size ) ) ) ) {
+    outColor = vec4( uHasAround ? uAroundUnit * ( uAroundMix * held( texelFetch( uAround, at, 0 ).rgb ) ) : vec3( 0.0 ), 1.0 );
+    return;
+  }
+  const vec4 share = vec4( 0.125, 0.375, 0.375, 0.125 );
+  vec3 sum = vec3( 0.0 );
+  for ( int y = 0; y < 4; y ++ )
+    for ( int x = 0; x < 4; x ++ ) {
+      vec3 light = texelFetch( uFrom, clamp( from + ivec2( x, y ) - 1, ivec2( 0 ), size - 1 ), 0 ).rgb;
+      if ( ! uWide ) light = held( light );
+      sum += share[ x ] * share[ y ] * light;
+    }
+  outColor = vec4( uUnit * ( uMix * sum ), 1.0 );
+}`,
+
+  /**
+   * One way of a bell curve `uWidth` pixels wide, times `uShare`. What is off the picture is as its edge is, or dark (`uDark`): then light that
+   * falls off it is gone.
+   */
+  spread: /* glsl */ `${HEAD}
+uniform float uWidth;
+uniform vec3 uShare;
+uniform ivec2 uWay;
+uniform bool uDark;
+void main() {
+  ivec2 at = ivec2( gl_FragCoord.xy );
+  ivec2 last = textureSize( uFrom, 0 ) - 1;
+  int reach = int( ceil( 3.5 * uWidth ) );
+  int here = at.x * uWay.x + at.y * uWay.y;
+  int end = last.x * uWay.x + last.y * uWay.y;
+  vec3 sum = vec3( 0.0 );
+  int from = uDark ? max( - reach, - here ) : - reach;
+  int to = uDark ? min( reach, end - here ) : reach;
+  float k = - 0.5 / ( uWidth * uWidth );
+  for ( int i = from; i <= to; i ++ )
+    sum += exp( k * float( i * i ) ) * texelFetch( uFrom, clamp( at + i * uWay, ivec2( 0 ), last ), 0 ).rgb;
+  outColor = vec4( uShare * sum * 0.3989422804 / uWidth, 1.0 );
+}`,
+
+  /** Twice the size, straight between the smaller one's pixels, from `uOffset` of them on. */
+  enlarge: /* glsl */ `${HEAD}
+uniform ivec2 uOffset;
+uniform vec3 uShare;
+void main() {
+  ivec2 at = ivec2( gl_FragCoord.xy );
+  ivec2 last = textureSize( uFrom, 0 ) - 1;
+  ivec2 near = at / 2 + uOffset;
+  ivec2 next = near + 2 * ( at % 2 ) - 1;
+  ivec2 a = min( near, last );
+  ivec2 b = clamp( next, ivec2( 0 ), last );
+  vec3 sum = 0.5625 * texelFetch( uFrom, a, 0 ).rgb + 0.0625 * texelFetch( uFrom, b, 0 ).rgb
+    + 0.1875 * ( texelFetch( uFrom, ivec2( a.x, b.y ), 0 ).rgb + texelFetch( uFrom, ivec2( b.x, a.y ), 0 ).rgb );
+  outColor = vec4( uShare * sum, 1.0 );
 }`,
 
   /** Light to electrons, with their grain, up to a full well: as a share of that, as more than 65,504 is past a float16. */
@@ -149,7 +247,8 @@ uniform float uWell;
 uniform uint uSeed;
 ${GRAIN}${COUNT}
 void main() {
-  vec3 light = texelFetch( uFrom, ivec2( gl_FragCoord.xy ), 0 ).rgb;
+  // A float16 that was added to can have gone over what it holds.
+  vec3 light = min( texelFetch( uFrom, ivec2( gl_FragCoord.xy ), 0 ).rgb, 65504.0 );
   outColor = vec4( counted( light, uEach, uRest, uWell, grain( uvec2( gl_FragCoord.xy ), uSeed ) ), 1.0 );
 }`,
 
@@ -195,7 +294,30 @@ const UNIFORMS: Record<PassName, () => Record<string, IUniform>> = {
   optics: () => ({
     uMix: { value: new Matrix3() },
     uBlur: { value: new Vector3() },
+    uKeep: { value: new Vector3(1, 1, 1) },
     uWay: { value: [1, 0] },
+  }),
+  shrink: () => ({
+    uAround: { value: null },
+    uMix: { value: new Matrix3() },
+    uStar: { value: new Vector3() },
+    uOver: { value: Infinity },
+    uUnit: { value: 1 },
+    uWide: { value: false },
+    uHasAround: { value: false },
+    uOffset: { value: [0, 0] },
+    uAroundMix: { value: new Matrix3() },
+    uAroundUnit: { value: 1 },
+  }),
+  spread: () => ({
+    uWidth: { value: 1 },
+    uShare: { value: new Vector3(1, 1, 1) },
+    uWay: { value: [1, 0] },
+    uDark: { value: false },
+  }),
+  enlarge: () => ({
+    uOffset: { value: [0, 0] },
+    uShare: { value: new Vector3(1, 1, 1) },
   }),
   counts: () => ({
     uEach: { value: new Vector3() },
@@ -237,6 +359,9 @@ export class SensorPasses {
         fragmentShader: SHADERS[name],
         uniforms: { uFrom: { value: null }, ...UNIFORMS[name]() },
         blending: NoBlending,
+        blendEquation: AddEquation,
+        blendSrc: OneFactor,
+        blendDst: OneFactor,
         depthTest: false,
         depthWrite: false,
       });
@@ -256,8 +381,10 @@ export class SensorPasses {
     u['uLog']!.value = curve === 'log';
   }
 
-  draw(name: PassName, from: Texture, to: WebGLRenderTarget | null): void {
+  /** `add`: on top of what is there. */
+  draw(name: PassName, from: Texture, to: WebGLRenderTarget | null, add = false): void {
     const material = this.material(name);
+    material.blending = add ? CustomBlending : NoBlending;
     material.uniforms['uFrom']!.value = from;
     this.quad.material = material;
     this.renderer.setRenderTarget(to);

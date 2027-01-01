@@ -13,6 +13,7 @@ import {
   formatElectrons,
   formatExposure,
   formatSkyAngle,
+  formatSpan,
   histogramLine,
   histogramRows,
   magnificationText,
@@ -147,6 +148,22 @@ describe('telescopes and sensors', () => {
     ]);
   });
 
+  it('gives a span in a unit that suits it', () => {
+    const km = (d: number) => `${d.toFixed(1)} km`;
+    const text = (d: number) => formatSpan(d, km);
+    expect([130, 1, 0.9996, 0.64, 1.3e-3, 4.35e-5, 9.996e-6, 2e-6, 3e-7].map(text)).toEqual([
+      '130.0 km',
+      '1.0 km',
+      '1.0 km',
+      '640 m',
+      '1.30 m',
+      '4.35 cm',
+      '1.00 cm',
+      '2.00 mm',
+      '0.300 mm',
+    ]);
+  });
+
   it('gives the facts of the Hubble class looking at the Moon', () => {
     const target = { name: 'Moon', distance: 400_000 };
     const km = (d: number) => `${d.toFixed(3)} km`;
@@ -154,7 +171,7 @@ describe('telescopes and sensors', () => {
       [
         ['Aperture', '2.4 m'],
         ['Finest detail', '0.0561″'],
-        ['…at Moon', '0.109 km'],
+        ['…at Moon', '109 m'],
         ['Optics', 'Not cooled, 294 K'],
         ['Real field', '2.70′ × 2.70′'],
       ],

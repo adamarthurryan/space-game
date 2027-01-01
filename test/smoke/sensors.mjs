@@ -9,7 +9,7 @@
 // 6. everything in reach at the smallest window that the smoke tests use, 1000 × 600, and the map's own size right after it.
 //
 // 7. the picture: a crescent at a short and a long exposure, the histogram, a point's width and brightness, a disc that becomes a point, a
-//    planet in the way, the wheel, drags and a double click, and nothing left on the GPU after.
+//    planet in the way, the halo of what is over-exposed (step 11b), the wheel, drags and a double click, and nothing left on the GPU after.
 //
 //   node test/smoke/run.mjs sensors
 //   SENSORS_SHOTS=<dir> node test/smoke/run.mjs sensors   pictures at twice the pixels, too
@@ -301,6 +301,87 @@ async function drawn(page) {
   return sensors(page);
 }
 
+/** The halo of a crescent Moon, from farther off: how far it shows at longer and longer exposures, and how much light it is. */
+async function theHalo(page, check) {
+  const telescope = 'hubble-class';
+  await lookFrom(page, 'moon', 60_000, 120, 'moon', telescope, { filter: 'green' });
+  // Wide enough that what is looked at beside it is in the picture.
+  await page.evaluate(() => {
+    const g = window.__spaceGame;
+    const { view } = g.sensors();
+    g.sensorsStore.getState().setView({ ...view, field: 2 * view.field });
+  });
+  await drawn(page);
+  await sleep(1000);
+  const s = await drawn(page);
+  const { disc, x, y } = s.picture.seen.find((b) => b.id === 'moon');
+  const found = await page.evaluate(
+    async ([x, y, disc, id]) => {
+      const g = window.__spaceGame;
+      const m = await import('/src/model/sensing/index.ts');
+      const { FILTERS, TELESCOPES } = await import('/src/foundation/content/telescopes.ts');
+      const pixel = m.pixelAngleOf(g.sensors().view);
+      const telescope = TELESCOPES.find((t) => t.id === id);
+      const wings = m.inPixels(m.haloOf(telescope, FILTERS.green.centre), pixel);
+      // The light of the disc in squares of 15 pixels, each then a point.
+      const squares = [];
+      const reach = Math.ceil(disc / 15) + 1;
+      for (let j = -reach; j <= reach; j++)
+        for (let i = -reach; i <= reach; i++) {
+          const at = [Math.floor(x) + 15 * i, Math.floor(y) + 15 * j];
+          if (Math.hypot(at[0] - x, at[1] - y) > disc + 12) continue;
+          squares.push([...at, g.sensorLight(...at, 7)[0]]);
+        }
+      const side = g.sensors([[x - 0.97 * disc, y]]).pixels[0].light[0];
+      const other = g.sensors([[x + 0.97 * disc, y]]).pixels[0].light[0];
+      const way = side > other ? -1 : 1;
+      const places = [25, 60, 120, 190].map((off) => [x + way * (disc + off), y]);
+      const seen = g.sensors(places).pixels.map((p) => p.light[0]);
+      const asked = places.map(([px, py]) =>
+        squares.reduce((sum, [sx, sy, light]) => {
+          const far = Math.hypot(sx - px, sy - py);
+          return sum + light * wings.reduce((all, w) => all + m.wingAt(w, far), 0);
+        }, 0),
+      );
+      return { way, seen, asked };
+    },
+    [x, y, disc, telescope],
+  );
+  const ratios = found.seen.map((v, k) => v / found.asked[k]);
+  check(
+    x + found.way * (disc + 245) > 0 &&
+      x + found.way * (disc + 245) < s.picture.width &&
+      ratios.every((r) => Math.abs(r - 1) < 0.1),
+    `7. beside a crescent the halo is what the formula makes of its light (${ratios.map((r) => r.toFixed(2)).join(', ')} of it, 25 to 190 px off its edge)`,
+  );
+  // How far off its edge a pixel counts a fiftieth of the well.
+  const shows = async (times) => {
+    await page.evaluate(
+      (exposure) => window.__spaceGame.sensorsStore.getState().change({ exposure }),
+      { seconds: s.picture.reading.exposure.seconds * times },
+    );
+    await drawn(page);
+    const counts = await page.evaluate(
+      (at) => window.__spaceGame.sensors(at).pixels.map((p) => p.electrons[0]),
+      Array.from({ length: 60 }, (_, k) => [x + found.way * (disc + 3 + 4 * k), y]),
+    );
+    const dark = counts.findIndex((n) => n < 1300);
+    return { far: dark < 0 ? 240 : 3 + 4 * dark, near: counts[5] };
+  };
+  const normal = await shows(1);
+  const over = await shows(100);
+  const more = await shows(1000);
+  await picture(page, 'sensors-6-halo');
+  check(
+    normal.far <= 7 && normal.near < 200,
+    `7. at a normal exposure it hardly shows: ${normal.near.toFixed(0)} electrons 23 px off the edge`,
+  );
+  check(
+    over.far > normal.far + 8 && more.far > 1.5 * over.far,
+    `7. and it reaches out as the exposure grows: ${normal.far}, ${over.far} and ${more.far} px at 1, 100 and 1,000 times as long`,
+  );
+}
+
 async function thePicture(page, check) {
   await page.evaluate(() => window.__spaceGame.freeze(true));
   await page.evaluate(() => window.__spaceGame.view.getState().setMainView('sensors'));
@@ -355,13 +436,21 @@ async function thePicture(page, check) {
   );
   s = await drawn(page);
   const long = await at({ x, y }, places);
+  // The crescent's halo is over its night and the sky alike by now (step 11b), so the Earth's light is the step at the dark edge: within it and without.
+  const dark = short[0] < short[1] ? -1 : 1;
+  const [within, without] = await at({ x, y }, [
+    [0.97 * dark, 0],
+    [1.03 * dark, 0],
+  ]);
   check(
-    Math.max(long[0], long[1]) > 64_900 && long[2] > 100 && Math.abs(long[3]) < 20,
-    `7. at half a second its edge is full and the Earth's light shows its night (${long.map((n) => n.toFixed(0)).join(', ')})`,
+    Math.max(long[0], long[1]) > 64_900 && within < 64_000 && within > 1.2 * without,
+    `7. at half a second its edge is full and the Earth's light shows its night at the dark edge, over the halo (${within.toFixed(0)} electrons within it, ${without.toFixed(0)} without)`,
   );
   await picture(page, 'sensors-4-earthshine');
   const same = await at({ x, y }, places);
   check(same.join() === long.join(), '7. held, the grain is the same in every picture');
+
+  await theHalo(page, check);
 
   // Ceres, a point even at the nearest zoom: how wide.
   await lookFrom(page, 'earth', 400_000, 90, 'ceres', 'refractor-100mm');
@@ -434,13 +523,27 @@ async function thePicture(page, check) {
     const [a, b] = [Math.hypot(...toShip), Math.hypot(...toSun)];
     const phase = Math.acos(toShip.reduce((s, v, k) => s + v * toSun[k], 0) / (a * b));
     const body = world.system.bodies.ganymede;
+    // The share of it that the optics leave within the square that was added up.
+    const { FILTERS, TELESCOPES } = await import('/src/foundation/content/telescopes.ts');
+    const telescope = TELESCOPES[1];
+    const within = ['red', 'green', 'blue'].map((id) => {
+      const wave = FILTERS[id].centre;
+      const pixel = 0.003 / 1024;
+      const wings = m.inPixels(m.haloOf(telescope, wave), pixel);
+      let sum = 0;
+      for (let y = -30; y <= 30; y++)
+        for (let x = -30; x <= 30; x++)
+          sum += m.pointShare(x, y, m.sharpness(telescope.aperture, wave) / pixel, wings);
+      return sum;
+    });
     const reflectance = meanReflectance(body, bodyStyle(body).surface.tint, true, null);
     const star = world.system.bodies.sun.star;
-    return m.pointFlux({ radius: body.radius, reflectance }, m.sunlight(star, b), phase, a);
+    const all = m.pointFlux({ radius: body.radius, reflectance }, m.sunlight(star, b), phase, a);
+    return all.map((v, k) => v * within[k]);
   });
   check(
     far.as === 'point' && far.flux.every((v, k) => Math.abs(v / wanted[k] - 1) < 0.03),
-    `7. a point has all its light: ${far.flux.map((v) => v.toExponential(2)).join(', ')} W/m² of ${wanted.map((v) => v.toExponential(2)).join(', ')}`,
+    `7. a point has all the light that its halo leaves it within 30 pixels: ${far.flux.map((v) => v.toExponential(2)).join(', ')} W/m² of ${wanted.map((v) => v.toExponential(2)).join(', ')}`,
   );
   const jump = far.flux.reduce((a, b) => a + b) / near.flux.reduce((a, b) => a + b);
   check(

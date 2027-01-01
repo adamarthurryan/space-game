@@ -9,6 +9,31 @@ export type Cooling = 'warm' | 'passive' | 'active';
 export type SensorId = 'eye' | 'ccd' | 'thermal';
 export type FilterId = 'clear' | 'blue' | 'green' | 'red' | 'colour';
 
+/**
+ * How its optics scatter light far from where it belongs, beside diffraction (sprint 16e's step 11b; `model/sensing/halo.ts` has the formulas):
+ * by what roughness polishing left on its mirror and the dust on it, or all as it was measured in the sky.
+ */
+export type Scatter =
+  | {
+      by: 'roughness';
+      /** Metres: of the mirror's surface, rms, in ripples shorter than `ripples`. */
+      rms: number;
+      /** Metres: the longest ripples measured. */
+      ripples: number;
+      /** How steeply their light falls far out, by this power of the angle. */
+      slope: number;
+      /** The share of the mirror that dust covers. */
+      dust: number;
+    }
+  | {
+      by: 'measured';
+      /** The share of a point's light in a steradian, near its middle. */
+      peak: number;
+      /** rad: even to about here, and falling by the power `slope` beyond. */
+      shoulder: number;
+      slope: number;
+    };
+
 export interface Telescope {
   id: string;
   name: string;
@@ -24,6 +49,7 @@ export interface Telescope {
   /** The wavelengths its optics pass, metres. */
   range: readonly [number, number];
   sensors: readonly SensorId[];
+  scatter: Scatter;
   /** What it is modelled on, and where its figures are from. */
   source: string;
 }
@@ -71,6 +97,36 @@ const fullFrame = (focalLength: number): Telescope['field'] => ({
   height: 0.024 / focalLength,
 });
 
+/**
+ * Hubble's main mirror as it was measured in orbit: 0.0096 waves of 633 nm in ripples under 120 mm, falling by the power 2.5 (Hasan and
+ * Burrows 1995, PASP 107, 289, their equations 11 to 15). It scatters 1.9% of green light. Measured from the 20th to about the 1,000th
+ * diffraction ring (2″ to 100″); farther out it is the same law drawn on. It stands for every telescope with mirrors here, as no others'
+ * figures were found that go so far out: a class value. It is a very smooth one, so smaller, cheaper mirrors may well scatter more.
+ *
+ * Dust covered some 1% of it before launch, by photographs (the same paper, 5.3). It matters most past some 400″.
+ */
+const HUBBLES_MIRROR: Scatter = {
+  by: 'roughness',
+  rms: 6.08e-9,
+  ripples: 0.12,
+  slope: 2.5,
+  dust: 0.01,
+};
+/**
+ * Cassini's wide-angle camera, from stars and moons seen in flight (West et al. 2010, Planet. Space Sci. 58, 1475; the patterns as published,
+ * `COISS_0011/calib/xpsf` in NASA's Planetary Data System). Fitted by us to those through its red, green and blue filters, with a round
+ * opening's diffraction (`model/sensing/halo.ts`) taken off, from 12 to 512 pixels (2.5′ to 1.8°), where it follows them to some 45%. It holds
+ * 5% of the light, 3.4% within what was measured; they have 2.9 to 4.7%. No order by wavelength shows in the three. It is a camera with
+ * lenses, so it stands for the refractor too: a class value. (Lenses for the night sky seen from the ground, with the air's own scatter, give
+ * a fifth to one and a half times as much between 0.06 and 0.3°: Liu et al. 2022, arXiv:2110.11598.)
+ */
+const CASSINIS_LENSES: Scatter = {
+  by: 'measured',
+  peak: 243,
+  shoulder: 4.18e-3,
+  slope: 2.5,
+};
+
 /** Smallest first. */
 export const TELESCOPES: readonly Telescope[] = [
   {
@@ -83,6 +139,7 @@ export const TELESCOPES: readonly Telescope[] = [
     opticsTemperature: 100,
     range: [0.38 * UM, 14.9 * UM],
     sensors: ['ccd', 'thermal'],
+    scatter: CASSINIS_LENSES,
     source:
       "Cassini's wide-angle camera: 200 mm at f/3.5, 3.5° square, from 380 nm (NASA, Cassini Imaging Science Subsystem). One set of mirrors for light and heat, to 14.9 µm, as in THEMIS on Mars Odyssey (Christensen et al. 2004, Space Sci. Rev. 110, 85). Cooled to 100 K, as the infrared detector of L'Ralph on Lucy is (Olkin et al. 2021, arXiv:2104.04575): that its optics are so cold too is our assumption.",
   },
@@ -96,6 +153,7 @@ export const TELESCOPES: readonly Telescope[] = [
     opticsTemperature: ROOM,
     range: [0.38 * UM, 1 * UM],
     sensors: ['eye', 'ccd'],
+    scatter: CASSINIS_LENSES,
     source:
       'Takahashi FC-100DF with its flattener: 757 mm, f/7.6, a 44 mm image circle (Takahashi Europe, TFK10110), with a full-frame sensor. The range and the temperature are our estimates.',
   },
@@ -109,6 +167,7 @@ export const TELESCOPES: readonly Telescope[] = [
     opticsTemperature: ROOM,
     range: [0.38 * UM, 2.5 * UM],
     sensors: ['eye', 'ccd'],
+    scatter: HUBBLES_MIRROR,
     source:
       'PlaneWave CDK17: 432 mm, 2,939 mm, f/6.8, a 70 mm image circle (PlaneWave product page), with a full-frame sensor. The range and the temperature are our estimates.',
   },
@@ -122,6 +181,7 @@ export const TELESCOPES: readonly Telescope[] = [
     opticsTemperature: ROOM,
     range: [0.32 * UM, 2.5 * UM],
     sensors: ['eye', 'ccd'],
+    scatter: HUBBLES_MIRROR,
     source:
       "Las Cumbres Observatory's 1 m telescopes, f/7.95 by the 0.389″ that a pixel of 15 µm covers, mirrors of aluminium under quartz, with the Sinistro camera, 26.6′ square (Las Cumbres Observatory, 1-meter specifications and Sinistro; Brown et al. 2013, arXiv:1305.2437). The range and the temperature are our estimates.",
   },
@@ -135,6 +195,7 @@ export const TELESCOPES: readonly Telescope[] = [
     opticsTemperature: 294,
     range: [0.11 * UM, 3 * UM],
     sensors: ['eye', 'ccd'],
+    scatter: HUBBLES_MIRROR,
     source:
       "Hubble: f/24, 0.11 to 3 µm, where its own heat sets the end (STScI, HST Primer, an older edition: today's starts at 0.09); mirrors kept at 21 °C (NASA, Hubble's optics); the field of Wide Field Camera 3, 162″ square (STScI, WFC3 performance).",
   },
@@ -148,6 +209,7 @@ export const TELESCOPES: readonly Telescope[] = [
     opticsTemperature: 265,
     range: [0.4 * UM, 2.3 * UM],
     sensors: ['eye', 'ccd'],
+    scatter: HUBBLES_MIRROR,
     source:
       "Roman: 2.4 m, f/7.9, mirrors at 265 K (NASA Goddard, Roman observatory technical parameters); the Wide Field Instrument's field, 2,800 by 1,400″ with its gaps, and 0.48 to 2.3 µm (STScI, Description of the WFI). Ours starts at 0.4 µm, to pass the blue band.",
   },
@@ -161,6 +223,7 @@ export const TELESCOPES: readonly Telescope[] = [
     opticsTemperature: 45,
     range: [0.4 * UM, 28.5 * UM],
     sensors: ['eye', 'ccd', 'thermal'],
+    scatter: HUBBLES_MIRROR,
     source:
       "Webb: 6.5 m, f/20 (STScI, JWST Telescope); mirrors at 34 to 55 K behind its sunshield (NASA, Is Webb at its final temperature?, 2022); NIRCam's two fields of 2.2′ and the 44″ between them (STScI, NIRCam Field of View); 0.6 to 28.5 µm (NASA, Webb fact sheet). Its gold mirrors pass no green or blue. Ours are of protected silver, good from 0.4 µm, as Gemini's are (SPIE 9906, 990632, 2016).",
   },
@@ -174,6 +237,7 @@ export const TELESCOPES: readonly Telescope[] = [
     opticsTemperature: 45,
     range: [0.31 * UM, 28 * UM],
     sensors: ['eye', 'ccd', 'thermal'],
+    scatter: HUBBLES_MIRROR,
     source:
       "The Thirty Meter Telescope: 30 m, a combined focal length of 450 m, 0.31 to 28 µm (National Astronomical Observatory of Japan, TMT); the field of its wide-field spectrometer, 8.3 by 3′ (TMT Detailed Science Case, arXiv:1505.01195). That one stands on warm ground. Ours is in space, and as cold as Webb's behind a sunshield: our assumption.",
   },
