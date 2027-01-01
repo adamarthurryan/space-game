@@ -23,7 +23,7 @@ This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-m
 - pictures as saved observations, and exposures that take time to build up (sprint 17);
 - maps in more than three bands. A study only ([step 15](#steps));
 - glare from the star, background stars, ships as targets, smear from the carrier's own motion, charge spilling from saturated pixels, and a survey camera that takes the haze out;
-- closer views than the maps allow, and tiles.
+- maps larger than 2,048 × 1,024, and closer views. A 4,096 map waits for the build step, where nobody waits for it.
 
 ## Settled before the sprint
 
@@ -43,7 +43,7 @@ The user's answers in the planning discussion. Once built, those marked with a n
 | --- | --- |
 | First stage | **A disk cache, filled in the background** when a system is opened. The build step comes later and fills the same store (S16e-3) |
 | Indicator | On screen, saying that maps are being made and how far along (S16e-4) |
-| Largest size | 2,048 × 1,024 stays the largest on the usual setting. **Surface detail becomes Low, Medium and High:** Low is what Generic was, Medium is what High was and is the default, what Standard was is dropped, and the new High adds a map of 4,096 × 2,048. On High those are made up front with the rest, in the background fill (S16e-5, amended by the user after the plan was first written) |
+| Largest size | 2,048 × 1,024 stays. **Surface detail becomes Low and Medium:** Low is what Generic was, Medium is what High was and is the default, and what Standard was is dropped. A High setting with a 4,096 × 2,048 map was considered and put off until systems are made ahead in a build step: made in the browser it would take some ten minutes and several hundred megabytes a system (S16e-5) |
 | Limit | **The last 10 systems opened.** All of it is cleared when the generator's or the maps' version changes (S16e-6) |
 
 **The record and the generator** (689, replacing 636's "the history log is not saved"; 685 built)
@@ -285,8 +285,6 @@ Not saved, as the selection is. Dropped on a load or a new game. `useView` gains
 
 ## M. Surface model (`model/surface/`)
 
-- **A fourth size** (S16e-5): `SurfaceLevel` gains 3, 4,096 × 2,048 (`FINEST_WIDTH` 4,096), worn when a disc is over about 1,000 px across, only with Surface detail on High. "Every size of map is the same world" holds: it adds the finest craters and octaves and no more. What was tuned to 2,048 (`craters.ts`'s pixel sizes) is checked at step 3.
-
 - `glow.ts` becomes `heat.ts`: the layers' temperature and melt are stored as they are, and `glowOf` holds what used to be painted in.
 - `slopes.ts` stores true slopes.
 - `SURFACE_VERSION` 22. The colour map doesn't change.
@@ -340,9 +338,9 @@ A database of its own in IndexedDB, beside the saves'.
 
 ### The background fill (`surfaceFill.ts`)
 
-- When a generated game is opened with Surface detail on Medium or High, every mapped world's maps are queued: all of level 0, then level 1, then level 2, then, on High, level 3, ground and clouds, the largest worlds first. Each is skipped if the disk has it.
+- When a generated game is opened with Surface detail on Medium, every mapped world's maps are queued: all of level 0, then level 1, then level 2, ground and clouds, the largest worlds first. Each is skipped if the disk has it.
 - A map asked for by the view goes ahead of the fill, as now.
-- Maps of levels 2 and 3 made by the fill go to disk and not into memory, which keeps only the last two asked for of each, as now.
+- Level 2 maps made by the fill go to disk and not into memory, which keeps only the last two asked for, as now.
 - The surface runner becomes a pool: `min(3, hardwareConcurrency − 2)` workers, and at least 1.
 - `useSurfaceFill()` gives `{ worlds: { done, total }, maps: { done, total }, running }`.
 - A load or a new game stops it.
@@ -351,7 +349,7 @@ A database of its own in IndexedDB, beside the saves'.
 
 ### The map: three touches only
 
-0. Surface detail's three settings are renamed, and on High a world close up wears level 3 (`SURFACE_PX`, `levelFor`). On Medium, the default, nothing changes.
+0. Surface detail's settings are renamed, and what Standard drew (a world's own map without its slopes) goes. On Medium, the default, nothing changes.
 1. `glowMaterial.ts` reads the heat map and makes the glow in the shader, with `glowOf`'s twin. The slopes' doubling moves into the shader.
 2. Maps arrive from the cache.
 3. Nothing else. A comparison of pixels before and after (see [Tests](#tests)) holds it to that.
@@ -394,7 +392,7 @@ The grain is drawn afresh for every picture, as the clock never stops in play. W
 - **`layout/LeftSidebar.tsx` and its lists:** in the sensors view a click on a body sets the target, and a click on a ship the carrier. The map's selection, focus and camera are untouched.
 - **Ways in:** "View through telescope" in a body's context menu (`contextItems.ts`) and its inspector; a telescope button in `ActiveShipPanel`.
 - **`map/SurfaceProgress.tsx`:** "Making maps: 5 of 14 worlds" and a thin bar, in a corner of the map and of the sensors view, gone when done. A `progressbar` for screen readers.
-- **`menu/SettingsPanel.tsx` and `store/settings.ts`:** Surface detail is Low, Medium (the default) or High. A stored `generic` becomes `low`, and `standard` and `high` become `medium` (`sanitizeSettings`).
+- **`menu/SettingsPanel.tsx` and `store/settings.ts`:** Surface detail is Low or Medium (the default). A stored `generic` becomes `low`, and `standard` and `high` become `medium` (`sanitizeSettings`).
 - **Shortcuts sheet and `docs/interface.md`:** the new keys and the new screen.
 
 ## Files
@@ -428,7 +426,7 @@ Each step ends with `npm test`, `npm run lint`, `npm run build` and `npm run for
 
 1. **Interface.** The types above, the new layer's rule, empty modules with their signatures. Telescopes' figures sourced.
 2. **The shader test.** `shaders.mjs`: each shader function that has a TypeScript twin (`bodyLight`, `twilight`, the glow, the aurora's sum) draws a few known inputs, and the pixels are compared with the twin's values. Before anything else changes, so it also records the map as it is: the pixel hashes of six worlds close up, as `screens.mjs` poses them.
-3. **Heat, true slopes and the fourth size.** The map's pixels on Medium are compared with step 2's. Surface detail renamed; level 3 made and worn on High.
+3. **Heat and true slopes.** The map's pixels on Medium are compared with step 2's. Surface detail renamed.
 4. **The record.** Types moved, the accessor, `generatedHistory.ts` gone, the history view and the browser reading the record.
 5. **The three facts.** Rules sourced and written; analogues; fixture; versions; the inspector's World section shows them; `generator.md`.
 6. **Measure.** For six systems: the bytes of every layer at each level, raw and by each way of packing, the time to pack and unpack, and the time to fill a system with 1, 2 and 3 workers. Written up in `16e-sizes.md`. The packing and the worker count are chosen from it.
@@ -476,7 +474,7 @@ If the sprint runs long, what goes first, in order: smear, the eye's loss of col
 
 **Timing (`npm run perf`, `npm run smoke:perf`)**
 
-- The largest map's limit of 5 s, which `continental` fails today, becomes a limit on filling a whole system on Medium, set from step 6. Level 3 is timed and reported, with no limit.
+- The largest map's limit of 5 s, which `continental` fails today, becomes a limit on filling a whole system, set from step 6.
 - The sensors view's frame time on software rendering and on a GPU, reported by `perf.mjs` with a flag.
 
 ## Done when
@@ -500,9 +498,8 @@ If the sprint runs long, what goes first, in order: smear, the eye's loss of col
 - **It is a large sprint.** Look 1 is placed where it can be closed with the cache done and the sensors view left for the next.
 - **Two renderers can drift apart.** The sensors view uses the map's materials through options, and `shaders.mjs` covers both.
 - **Half-float targets and textures** on software rendering and integrated graphics. Step 11 checks them first; the fallback is 8 bits on a logarithmic scale.
-- **The fourth size costs four times the third:** some 25 to 35 s a world, so perhaps ten minutes and several hundred megabytes for a system on High, on one worker. Step 6 measures it. If ten systems of it don't fit the browser's allowance, the user is asked whether High keeps fewer systems.
-- **Sizes.** If a system on Medium doesn't fit in some tens of megabytes, step 6 says so before the cache is built, and the limit of 10 or level 2 on disk is put to the user again.
-- **Memory with three workers** each holding a level 2 or level 3 map's layers. Step 6 measures it.
+- **Sizes.** If a system doesn't fit in some tens of megabytes, step 6 says so before the cache is built, and the limit of 10 or level 2 on disk is put to the user again.
+- **Memory with three workers** each holding a level 2 map's layers. Step 6 measures it.
 - **Keeping the map unchanged** while its stored heat and slopes change. Step 2's hashes are the guard.
 - **The field's scaling law** may not fit both rocky worlds and giants. If not, two laws, each with its source.
 
@@ -525,7 +522,7 @@ Noted in the discussion, and not for this sprint:
 - **Costs and limits from the recorded data:** a sunshield's and a cooler's mass and power, which way it may point from the star, places too warm to work, time to cool down, coolant that runs out; the real field enforced.
 - **Exposures that take game time,** and pictures kept as observations (sprint 17).
 - **More bands** (step 15's study), and the sensors that aren't telescopes.
-- **The build step and the fixed set of systems,** filling the same cache ahead of time.
+- **The build step and the fixed set of systems,** filling the same cache ahead of time. With it, a **High** setting for Surface detail, with maps of 4,096 × 2,048.
 
 ## Build notes
 
