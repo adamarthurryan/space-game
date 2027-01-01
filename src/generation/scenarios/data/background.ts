@@ -25,7 +25,7 @@
  *
  * **Neptune's Trojans**
  * - Counts: about 80 over 100 km in diameter: 100 by Nesvorný et al. 2020 (arXiv:2006.01806, sect. 2,
- *   after Lin et al. 2018), or 2.4 times Jupiter's, 60 (Lin et al. 2021, arXiv:2006.10674). Smaller
+ *   after Lin et al. 2019, Icarus 321, 426), or 2.4 times Jupiter's, 60 (Lin et al. 2021, arXiv:2006.10674). Smaller
  *   ones at a slope of 2, as Jupiter's; good to a factor of a few. None of the lasting ones known is
  *   over 200 km across: the brightest has H = 7.3, some 180 km (SBDB).
  * - Mass: Jupiter's, by that count. Kinds: taken as all icy.

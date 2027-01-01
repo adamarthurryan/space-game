@@ -23,6 +23,8 @@
  * Housen 1987; Holsapple 1993). With no more than that, the Moon's steady rate gives Ganymede and Titan
  * within a factor of 1.5 of the comet rates of Nesvorný et al. (2023, arXiv:2307.15670), and Mars 1.2
  * times the Moon's impacts per area, as theirs.
+ *
+ * Below, Nesvorný et al. 2023 without an arXiv number, and every section of it, is arXiv:2303.17736.
  */
 
 import { next, normal, type Rng } from '../../foundation/math/rng';

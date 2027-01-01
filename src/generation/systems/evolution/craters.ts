@@ -87,7 +87,8 @@ export const CRATERS_SEEN = 0.022 * 1.54;
 /**
  * Air stops small impactors: one is broken up once it has met about its own mass of air, so a body
  * d wide needs a column under 3 000 kg/m³ × d. The 40 m one that leaves a 1 km crater on the Moon
- * (Nesvorný et al. 2023, sect. 11) needs one under this, kg/m² (Earth's is 10⁴)…
+ * (Nesvorný et al. 2023,
+ * arXiv:2303.17736, sect. 11) needs one under this, kg/m² (Earth's is 10⁴)…
  */
 const SHIELD_COLUMN = 1.2e5;
 /**
