@@ -2,7 +2,7 @@
 
 This expands [sprint 16e](milestone-2-sprints.md#sprint-16e--real-units-cached-maps-and-the-sensors-view) of milestone 2. It follows the outline [handoff-16e.md](notes/handoff-16e.md) and the planning discussion with the user of 31 December 2026 and 1 January 2027, whose answers are under [Settled before the sprint](#settled-before-the-sprint). Background: [Layered structure](../docs/architecture.md#layered-structure), [Threads](../docs/architecture.md#threads), and the two living guides, [generator.md](../docs/guides/generator.md) and [world-rendering.md](../docs/guides/world-rendering.md).
 
-**Status:** steps 1 to 14 of 16 are built, with a step 11b added (the halo), and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Look 2 was held the same day: its questions and answers are in [16e-questions.md](notes/16e-questions.md). It added steps [14a to 14e](#after-look-2), which are built too; next are steps 15 and 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
+**Status:** steps 1 to 15 of 16 are done, with a step 11b added (the halo), and look 1 was held with the user on 1 January 2027 (see [Build notes](#look-1-1-january-2027)). Look 2 was held the same day: its questions and answers are in [16e-questions.md](notes/16e-questions.md). It added steps [14a to 14e](#after-look-2), which are built too. Step 15's study is written ([16e-bands.md](notes/16e-bands.md)), with three questions for the user; next is step 16. Code comments for this sprint cite `S16e-<n>` and say "sprint 16e" ("step 16e" is a step of sprint 16c).
 
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a new Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
@@ -1031,3 +1031,12 @@ Added after step 11. **Decided with the user on 1 January 2027:** an over-expose
 - **For heat later:** nothing of this is in the thermal picture, and its pixels are the same with shadows and without. It holds no starlight sent back, so there was none to leave as it is. The ground there has to cool and warm again (`warmthOf` goes by the hour alone). Points hide nothing there yet either.
 - **Debug handle:** `sensorShadows(on)` draws without any of it; `sensors()` has `shadedBy` and `lit` of each body.
 - **Checks.** New: `shadows.test.ts`, `sensors-shadows.mjs` (35 s), two twins, and two cases of the haze's. No expectation changed. Lint, build and format pass, all 3,357 unit tests (188 s) and all 30 smoke files (707 s, two at a time, in software).
+
+### Step 15: More bands, a study
+
+- **Written:** [16e-bands.md](notes/16e-bands.md). No code changed.
+- **Recommended, in order:** giants' belts and smog's own warmth in heat; what the ground is kept on disk, with i′, z′, u′ and 889 nm painted from it when asked for; an infrared camera (1.25, 1.5, 2.2 and 2.3 µm), which tells ice, salts, clays and carbonates apart; after 16f's climate, water vapour, carbon dioxide and dust in heat; then how high each cloud stands.
+- **Worked out from data, not from memory:** reflectances from the USGS library's samples and Karkoschka's spectra; the cost in bytes and time from 30 worlds made again; heat through air line by line from HITRAN, for the Earth and four generated worlds. The water continuum's formula is from memory. The throwaway programs aren't kept.
+- **Found on the way, not mended:** Titan, and so any smog world, is some hundreds of times too faint in heat near 9 µm (88 K, where Spitzer saw about 130). A generated giant's heat map already holds its belts, in `clear`, and the thermal picture doesn't use them. Ground under a few bar of carbon dioxide is shown some 35 to 55 K warmer than a camera would see it.
+- **For when filters are added:** `filtersOf` checks only the short end of a telescope's range. The infrared needs the long end too.
+- **For the user:** the disk (about 480 MB for five systems, in place of 320), when to build it, and whether the game should name what a band shows.

@@ -6,7 +6,7 @@ The outside sources the project has consulted, with the facts taken from each an
 
 Entry status, where it isn't plain "found": **likely** means a fitting record, but the citation in the repository is too thin to be sure it is the one meant; **not found**; **not a single source**.
 
-623 entries: 551 found, 53 likely, 2 not found, 17 not a single source; 381 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
+638 entries: 566 found, 53 likely, 2 not found, 17 not a single source; 391 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
 
 ## 0-9
 
@@ -1126,6 +1126,18 @@ Record: <https://doi.org/10.1029/jb091ib03p03533>
 
 Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/model/surface/lavaWear.ts`
 
+### Christensen 1997
+
+Christensen, P. R.; Pearl, J. C. (1997). Initial data from the Mars Global Surveyor thermal emission spectrometer experiment: Observations of the Earth. Journal of Geophysical Research 102.
+
+Record: <https://doi.org/10.1029/97JE00637>
+
+*Note:* seen only as a search extract.
+
+- From 4.7 million km, the Earth's whole disc shone as at 270 K between 800 and 1,200 cm⁻¹ (8.3 to 12.5 µm), over the Pacific and partly cloudy.
+
+Used in: `planning/notes/16e-bands.md`
+
 ### Christensen 2004
 
 Christensen, Jakosky, Kieffer et al. (2004). The Thermal Emission Imaging System (THEMIS) for the Mars 2001 Odyssey Mission. Space Science Reviews 110, 85-130.
@@ -1326,6 +1338,18 @@ Record: <https://doi.org/10.1364/josa.44.000838>
 - Used for the star's glint on open water at 7 m/s wind.
 
 Used in: `docs/guides/render.md`, `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/app/render/bodyLight.ts`, `src/app/render/haze.ts`
+
+### Coy 2023
+
+Coy, B. P.; Nixon, C. A.; Rowe-Gurney, N. et al. (2023). Spitzer IRS Observations of Titan as a Precursor to JWST MIRI Observations. The Planetary Science Journal 4, 114.
+
+Open access: <https://arxiv.org/pdf/2305.13234> · Record: <https://doi.org/10.3847/PSJ/acd10f>
+
+*Note:* only figure 2 was read, by eye; the temperatures are worked out from it here.
+
+- Titan sends out about 1.0 µW/cm²/sr/µm at 8.6 µm and 0.7 at 9.0, as black bodies at some 134 and 127 K do.
+
+Used in: `planning/notes/16e-bands.md`
 
 ### Crawford 2015
 
@@ -1777,6 +1801,19 @@ Open access: <https://advances.sciencemag.org/content/advances/6/1/eaax7445.full
 
 Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/model/surface/lavaWear.ts`
 
+### Fletcher 2011
+
+Fletcher, L. N.; Orton, G. S.; Rogers, J. H. et al. (2011). Jovian temperature and cloud variability during the 2009-2010 fade of the South Equatorial Belt. Icarus 213, 564-580.
+
+Open access: <https://arxiv.org/pdf/1701.00957> · Record: <https://doi.org/10.1016/j.icarus.2011.03.007>
+
+*Note:* only figure 4 and the text about it were read, the figure by eye.
+
+- In 2010 Jupiter's equatorial zone shone as at some 141 K at 8.6 µm and 126 at 10.8, and its North Equatorial Belt 148 and 130.
+- 8.6 µm shows clouds and haze above the 800 mbar level.
+
+Used in: `planning/notes/16e-bands.md`
+
 ### Flint 1974
 
 Flint (1974). Stream gradient as a function of order, magnitude, and discharge. Water Resour. Res. 10, 969-973.
@@ -1833,6 +1870,30 @@ Record: <https://doi.org/10.1038/272602a0>
 - Fragments from laboratory impacts have axis ratios of 2 : sqrt 2 : 1 on average.
 
 Used in: `planning/sprint-16d.md`, `src/model/system/shape.test.ts`, `src/model/system/shape.ts`
+
+### Fukugita 1996
+
+Fukugita, M.; Ichikawa, T.; Gunn, J. E. et al. (1996). The Sloan Digital Sky Survey Photometric System. The Astronomical Journal 111, 1748.
+
+Record: <https://doi.org/10.1086/117915>
+
+*Note:* not read: the figures are from a search extract of a later thesis's table.
+
+- The bands u′, i′ and z′ are at about 354, 763 and 913 nm, and 57, 153 and 95 nm wide.
+
+Used in: `planning/notes/16e-bands.md`
+
+### Fukuhara 2017
+
+Fukuhara, T.; Taguchi, M.; Imamura, T. et al. (2017). Absolute calibration of brightness temperature of the Venus disk observed by the Longwave Infrared Camera onboard Akatsuki. Earth, Planets and Space 69, 141.
+
+Open access: <https://link.springer.com/content/pdf/10.1186/s40623-017-0727-y.pdf> · Record: <https://doi.org/10.1186/s40623-017-0727-y>
+
+*Note:* seen only as a search extract of its abstract.
+
+- Between 8 and 12 µm the middle of Venus's disc shines as at about 230 K.
+
+Used in: `planning/notes/16e-bands.md`
 
 ### Fulton 2021
 
@@ -2317,6 +2378,18 @@ Open access: <https://arxiv.org/abs/2205.05221> · Record: <https://doi.org/10.1
 - Valhalla's ridges and troughs lie close out to about 950 km from its centre, with lone troughs out to 1,500 to 1,900 km.
 
 Used in: `src/model/surface/craters.ts`
+
+### HITRAN2024
+
+Gordon, I. E.; Rothman, L. S.; Hargreaves, R. J. et al. (2026). The HITRAN2024 molecular spectroscopic database. Journal of Quantitative Spectroscopy and Radiative Transfer 353, 109807.
+
+Open access: <https://hitran.org/> · Record: <https://doi.org/10.1016/j.jqsrt.2026.109807>
+
+*Note:* the paper wasn't read. Its lines for water, carbon dioxide and ozone from 800 to 1,300 cm⁻¹ were fetched and used (each file short of its last few lines). The site's citation page was read; no licence was found.
+
+- The lines by which water vapour, carbon dioxide and ozone take up heat from 8 to 12 µm.
+
+Used in: `planning/notes/16e-bands.md`
 
 ### Hoffman 1998
 
@@ -2953,6 +3026,18 @@ Record: <https://doi.org/10.1016/0019-1035(92)90118-q>
 - The ammonia-water liquidus falls to a eutectic of 176 K at 32.1% ammonia.
 
 Used in: `src/generation/systems/evolution/processes.ts`
+
+### Karkoschka 1998
+
+Karkoschka, E. (1998). Methane, Ammonia, and Temperature Measurements of the Jovian Planets and Titan from CCD-Spectrophotometry. Icarus 133, 134-146.
+
+Open access: <https://pds-atmospheres.nmsu.edu/PDS/data/gbat_0001/> · Record: <https://doi.org/10.1006/icar.1998.5913>
+
+*Note:* the paper wasn't read. Its table in NASA's Planetary Data System was fetched and averaged over our bands; no terms of use are stated in the volume's guide.
+
+- The albedos of Jupiter, Saturn, Uranus, Neptune and Titan, and methane's absorption, from 300 to 1,050 nm.
+
+Used in: `planning/notes/16e-bands.md`
 
 ### Kasting 1991
 
@@ -3646,6 +3731,18 @@ Record: <https://doi.org/10.1111/j.2153-3490.1974.tb01946.x>
 
 Used in: `planning/notes/body-diversity.md`
 
+### Lucey 2000
+
+Lucey, P. G.; Blewett, D. T.; Jolliff, B. L. (2000). Lunar iron and titanium abundance algorithms based on final processing of Clementine ultraviolet-visible images. Journal of Geophysical Research: Planets 105, 20297-20305.
+
+Record: <https://doi.org/10.1029/1999JE001117>
+
+*Note:* not read: from search extracts of it and of later work.
+
+- Titanium in the Moon's lavas is mapped from its light at 415 and 750 nm.
+
+Used in: `planning/notes/16e-bands.md`
+
 ### Luger & Barnes 2015
 
 Luger, Barnes (2015). Extreme Water Loss and Abiotic O2 Buildup on Planets Throughout the Habitable Zones of M Dwarfs. Astrobiology 15, 119-143.
@@ -3952,6 +4049,18 @@ Open access: <https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Stora
 - A site may fill 60% of the disk in Chrome and Safari; in Firefox, the smaller of 10% of the disk and 10 GiB.
 
 Used in: `planning/notes/16e-sizes.md`, `planning/sprint-16e.md`, `src/app/store/keepSaves.ts`
+
+### Meerdink 2019
+
+Meerdink, S. K.; Hook, S. J.; Roberts, D. A.; Abbott, E. A. (2019). The ECOSTRESS spectral library version 1.0. Remote Sensing of Environment 230, 111196.
+
+Open access: <https://speclib.jpl.nasa.gov/> · Record: <https://doi.org/10.1016/j.rse.2019.05.015>
+
+*Note:* the paper wasn't read, and no spectrum used. The library's front page was read for its terms.
+
+- Over 3,400 spectra of natural and man-made materials, to 15.4 µm; "all rights reserved", with a credit line to be given.
+
+Used in: `planning/notes/16e-bands.md`
 
 ### Meeus
 
@@ -4413,6 +4522,18 @@ Open access: <https://science.nasa.gov/mission/roman-space-telescope/observatory
 
 Used in: `src/foundation/content/telescopes.ts`
 
+### NASA sea surface temperature
+
+NASA Ocean Biology Processing Group. Sea Surface Temperature: algorithm description.
+
+Open access: <https://oceancolor.gsfc.nasa.gov/resources/atbd/sst>
+
+*Note:* seen only as a search extract; the page has since moved.
+
+- From space at 11 µm the sea looks up to 8 K too cold at the equator, for the water vapour over it, and under 1 K in cold, dry air.
+
+Used in: `planning/notes/16e-bands.md`
+
 ### NASA shape models
 
 NASA shape models of Eros, Itokawa, Steins, Lutetia, Phobos and comet 67P.
@@ -4446,6 +4567,18 @@ Open access: <https://science.nasa.gov/blogs/webb/2022/04/21/is-webb-at-its-fina
 - Webb's main mirrors are at 34.4 to 54.5 K behind its sunshield.
 
 Used in: `src/foundation/content/telescopes.ts`
+
+### Nash 1980
+
+Nash, D. B.; Fanale, F. P.; Nelson, R. M. (1980). SO₂ frost: UV-visible reflectivity and Io surface coverage. Geophysical Research Letters 7, 665-668.
+
+Record: <https://doi.org/10.1029/GL007i009p00665>
+
+*Note:* seen only as a search extract.
+
+- Sulfur dioxide frost goes dark below 0.32 µm, and sends back 75 to 80% at 0.4 µm.
+
+Used in: `planning/notes/16e-bands.md`
 
 ### Nature Geoscience ngeo1147
 
@@ -5351,6 +5484,18 @@ Record: <https://doi.org/10.1145/566654.566575>
 
 Used in: `src/model/sensing/eye.ts`
 
+### RELAB
+
+NASA Reflectance Experiment Laboratory (RELAB), Brown University. Public spectral database.
+
+Open access: <https://sites.brown.edu/relab/relab-spectral-database/>
+
+*Note:* no spectrum used. The page opened gives no terms; a search extract quotes a notice of Brown's that allows any use but in a commercial product.
+
+- Spectra of meteorites, lunar samples and rocks like Mars's.
+
+Used in: `planning/notes/16e-bands.md`
+
 ### Rhines 1975
 
 Rhines (1975). Waves and turbulence on a beta-plane. Journal of Fluid Mechanics 69, 417-443.
@@ -5461,6 +5606,18 @@ Record: <https://doi.org/10.1029/2018je005592>
 - The Moon has 0.034 craters over 1 km per km^2.
 
 Used in: `docs/guides/generator.md`, `planning/sprint-16d.md`, `src/generation/systems/evolution/craters.ts`
+
+### Roberts 1976
+
+Roberts, R. E.; Selby, J. E. A.; Biberman, L. M. (1976). Infrared continuum absorption by atmospheric water vapor in the 8-12-μm window. Applied Optics 15, 2085-2090.
+
+Record: <https://doi.org/10.1364/AO.15.002085>
+
+*Note:* not read: the abstract's extract confirms the subject, and **the formula is quoted from memory**.
+
+- Water vapour's continuum: (4.18 + 5,578 e^(−0.00787 ν)) cm²/g for each atm of vapour at 296 K, ν in cm⁻¹, and more in the cold as e^(1,800 (1/T − 1/296)).
+
+Used in: `planning/notes/16e-bands.md`
 
 ### ROLO
 
@@ -6046,6 +6203,18 @@ Record: <https://doi.org/10.1126/science.1177132>
 
 Used in: `planning/notes/body-diversity.md`, `planning/sprint-16d.md`, `src/generation/systems/evolution/processes.ts`, `src/model/surface/coatings.ts`
 
+### SSHADE
+
+Schmitt, B. and the SSHADE consortium. SSHADE: the Solid Spectroscopy database infrastructure. OSUG Data Center.
+
+Open access: <https://www.sshade.eu/> · Record: <https://doi.org/10.26302/SSHADE>
+
+*Note:* its page of record was read for its terms; no spectrum used. What it holds is from a search extract.
+
+- Spectra of ices, carbon dioxide and hydrocarbons among them; free to use if SSHADE and the data are both cited.
+
+Used in: `planning/notes/16e-bands.md`
+
 ### Stanley 2004
 
 Stanley, Bloxham (2004). Convective-region geometry as the cause of Uranus' and Neptune's unusual magnetic fields. Nature 428, 151-153.
@@ -6593,6 +6762,18 @@ Open access: <https://pubs.usgs.gov/publication/sir20105070J>
 - Carbonatite rare-earth ores come from the mantle and are found on ocean islands as well as continents.
 
 Used in: `planning/notes/deposit-rules.md`
+
+### USGS Spectral Library 7
+
+Kokaly, R. F.; Clark, R. N.; Swayze, G. A. et al. (2017). USGS Spectral Library Version 7. U.S. Geological Survey Data Series 1035.
+
+Open access: <https://www.sciencebase.gov/catalog/item/586e8c88e4b0f5ce109fccae> · Record: <https://doi.org/10.3133/ds1035>
+
+*Note:* the report wasn't read. Its spectra (`ASCIIdata_splib07a.zip`) were fetched, and one sample of each material averaged over our bands. That the data are CC0 is from a search extract.
+
+- Reflectances of basalt, minerals, salts, sulfur, snow, plants and sea water from 0.2 to 2.5 µm and beyond.
+
+Used in: `planning/notes/16e-bands.md`
 
 ### USGS uranium deposit geology
 
