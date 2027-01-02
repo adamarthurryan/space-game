@@ -2,7 +2,7 @@
 
 `src/app/store/` holds the zustand stores that join the simulation to the presentation: `useWorld`, which owns the `World` and routes every player action through `game/actions.ts`; `useView`, which holds view state (selection, focus, the reference frame, the active ship, the preview, panels, the game menu), of which only a hint is saved; `useSaves` (the saves in IndexedDB), `useSettings` (units, open sections, graphics and developer settings, in localStorage), `useSystemBrowser` (the system browser) and `useSensors` (the sensors view). The heavy work they ask for runs in Web Workers started from here, one for most jobs and up to three for maps. It is the lowest layer allowed to use a framework (zustand and React hooks). It imports everything below it, and `render/` and `ui/` import it.
 
-This guide describes the code as it stands at step 10 of sprint 16e (milestone 2). The rules behind it are in [architecture.md](../architecture.md) ("State management and persistence"). The code cites decisions as `S<sprint>-<n>` (S2-17 is decision 17 of `planning/archive/sprint-2.md`; from sprint 13 on, the plans are in `planning/`) and the decision log's numbers ("decision 183"). How `render/` and `ui/` use the stores is in [render.md](render.md) and [ui.md](ui.md).
+This guide describes the code as it stands at the end of sprint 16e (milestone 2). The rules behind it are in [architecture.md](../architecture.md) ("State management and persistence"). The code cites decisions as `S<sprint>-<n>` (S2-17 is decision 17 of `planning/archive/sprint-2.md`; from sprint 13 on, the plans are in `planning/`) and the decision log's numbers ("decision 183"). How `render/` and `ui/` use the stores is in [render.md](render.md) and [ui.md](ui.md).
 
 ## 1. Architecture
 
@@ -115,6 +115,15 @@ The disk cache of generated systems' maps and records, in IndexedDB's `space-gam
 - **`surfaceDb.ts`** only stores: `run(stores, mode, work)` does some work in one transaction, all or nothing, so two tabs can't undo each other's. The stores are `systems` (small entries, each listing its maps' names and bytes), `records` and `maps`.
 - **`surfacePacking.ts`** packs a map and gives it back exactly, as jobs for the maps' workers.
 - **`surfaceFill.ts`** is the background fill: when a generated system is opened it has every map that isn't on disk made and written, by `keptMaps()` and `fillSurface(args, signal)` of the cache. `useSurfaceFill()` says how far it is. `createSurfaceFill(work, show)` makes one over stand-ins, for tests.
+
+### `useSensors.ts` (sprint 16e, S16e-9 to S16e-11)
+
+The sensors view's own state, apart from `useView`, of which it may change only `mainView`. Nothing of it is saved, and a load or a new game drops it.
+
+- **What is chosen:** the view's ship; each ship's target, its one view (zoom, offset and the part that the automatic exposure goes by) and its telescope and sensor; and for each ship, telescope and sensor the filter, exposure, subframe, Repeat, stretch, balance and scale. `settingsOf(state)` fills in the defaults, and makes new objects: don't use it as a selector.
+- **The view on the screen** is `drawnView(state)`, which eases to `shownView(state)`: the chosen view, held within what the telescope and sensor in hand allow.
+- **Written by the renderer:** `reading` (the exposure, the stretch and the histograms), `taking` (the exposure's stack, when it began and ended), `eye` and `aspect`. Choosing another ship, target, telescope or sensor drops the first three.
+- **Ways in:** `openSensors({ ship, target })` and `viewThroughTelescope(body)`. Both return false when there is no ship.
 
 ## 4. Common patterns
 

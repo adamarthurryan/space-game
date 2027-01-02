@@ -2,7 +2,7 @@
 
 `src/model/system/` is the model of a star system, real or generated: what is true about the place, separate from the game state in `sim/`. It is read-only during play, plain data, and usable without a world: it knows no ships, clock or events. It imports `math/`, `orbital/` and `content/`.
 
-This guide describes the code as it stands at step 10 of sprint 16e (milestone 2). The rules for each field, with every check, are in the folder's [CLAUDE.md](../../src/model/system/CLAUDE.md), and the design is in [architecture.md](../architecture.md#celestial-bodies). The code cites decisions as `S<sprint>-<n>` (S16b-1 is decision 1 of `planning/sprint-16b.md`; sprints 0 to 12 are in `planning/archive/`).
+This guide describes the code as it stands at the end of sprint 16e (milestone 2). The rules for each field, with every check, are in the folder's [CLAUDE.md](../../src/model/system/CLAUDE.md), and the design is in [architecture.md](../architecture.md#celestial-bodies). The code cites decisions as `S<sprint>-<n>` (S16b-1 is decision 1 of `planning/sprint-16b.md`; sprints 0 to 12 are in `planning/archive/`).
 
 ## 1. Architecture
 

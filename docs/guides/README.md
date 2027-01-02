@@ -1,6 +1,6 @@
 # Code guides
 
-These guides describe the code in `src/` as of sprint 16e's step 10, in milestone 2 (those of layers it left alone say sprint 16d): one guide per layer, covering its architecture, its common patterns, its key files and its core functions, with recipes for common changes. They are for human coders and reviewers. They are not a source of architectural truth: where they disagree with [architecture.md](../architecture.md), [features.md](../features.md) or [interface.md](../interface.md), those win, and the guide should be fixed.
+These guides describe the code in `src/` as of the end of sprint 16e, in milestone 2 (those of layers it left alone say sprint 16d): one guide per layer, covering its architecture, its common patterns, its key files and its core functions, with recipes for common changes. They are for human coders and reviewers. They are not a source of architectural truth: where they disagree with [architecture.md](../architecture.md), [features.md](../features.md) or [interface.md](../interface.md), those win, and the guide should be fixed.
 
 ## The layers
 
@@ -12,7 +12,7 @@ The layers, lowest first. A layer may import only the layers below it, plus `con
 | `orbital/` | [orbital.md](orbital.md) | Pure orbital mechanics: elements, Kepler, propagation, frames, SOI, passages, Lambert, closest approaches, the burn integrator |
 | `system/` | [system.md](system.md) | The model of a star system, real or generated: the body tree, orbits on rails, frames, SOIs, and what is true of each body (its present day, deposits, rings), belts, spin and shape |
 | `surface/` | [surface.md](surface.md) | How each generated world looks, from its saved facts: features, physical layers, colour maps, clouds, aurorae (sprint 16d) |
-| `sensing/` | No guide yet: see its [CLAUDE.md](../../src/model/sensing/CLAUDE.md) | What a telescope's sensors make of a world, in real units (sprint 16e) |
+| `sensing/` | No guide of its own: its [CLAUDE.md](../../src/model/sensing/CLAUDE.md), and [section 17](world-rendering.md#the-same-worlds-in-real-units-the-sensors-view) of `world-rendering.md` | What a telescope's sensors make of a world, in real units (sprint 16e) |
 | `sim/` | [sim.md](sim.md) | The world: ships, stacks, maneuver nodes and their finite burns, patched-conic trajectories with thrust segments, clock, events, alarms, proximity and docking |
 | `scenarios/` | [scenarios.md](scenarios.md) | The real solar system from JPL data with 500 SBDB asteroids, the sandbox, stress and generated scenarios, spawn presets |
 | `systems/` | [generator.md](generator.md) | The procedural system generator: the six stages, each body's history, worlds, traits, deposits, the statistics tools, and what is planned |
@@ -20,7 +20,7 @@ The layers, lowest first. A layer may import only the layers below it, plus `con
 | `planning/` | [planning.md](planning.md) | The maneuver planning tools: pure functions from the world to nodes, corrected for finite burns |
 | `game/` | [game.md](game.md) | Player actions and their rules, and the save format |
 | `store/` | [store.md](store.md) | The zustand stores: the world and its version, view state, saves and settings, the system browser, the sensors view; the job workers and generated worlds' maps |
-| `render/` | [render.md](render.md) | The three.js map: frame stages, layers, camera, picking, overlays |
+| `render/` | [render.md](render.md) | The three.js map: frame stages, layers, camera, picking, overlays; and the sensors view's own renderer |
 | `ui/` | [ui.md](ui.md) | The React panels: shell, sidebar, inspectors, toolbar, timeline, the game menu, the system browser, the sensors view, the keymap |
 | `content/` | [content.md](content.md) | Game data as typed TypeScript, importable from any layer: modules, designs, resources, raw materials, the shortlist of systems, telescopes |
 

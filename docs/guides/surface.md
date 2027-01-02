@@ -1,8 +1,8 @@
 # Guide to the `surface/` layer
 
-`src/model/surface/` says how each generated planet and large moon looks: from the facts a world is saved with to a colour map, a normal map, a map of its glow, its clouds and its aurorae (sprint 16d). It is pure TypeScript with no graphics. It imports only `math/`, `orbital/` and `system/` (and may import `content/`). Nothing it makes is saved.
+`src/model/surface/` says how each generated planet and large moon looks: from the facts a world is saved with to a colour map, a map of its slopes, a map of its heat (since sprint 16e, in place of its glow), its clouds and its aurorae (sprint 16d). It is pure TypeScript with no graphics. It imports only `math/`, `orbital/` and `system/` (and may import `content/`). Nothing it makes is saved.
 
-This guide describes the code as it stands at the close of sprint 16d. [world-rendering.md](world-rendering.md) explains the same code at length, with the rules' sources and how worlds are drawn. The rules are in [architecture.md](../architecture.md#celestial-bodies) and, in full, in the folder's own [CLAUDE.md](../../src/model/surface/CLAUDE.md), which has an entry for every file. The code cites decisions as `S16d-<n>` ([sprint-16d.md](../../planning/sprint-16d.md)). Which facts tell two worlds of a kind apart is in [generator.md](generator.md#6-the-present-day-worlds-traits-and-what-is-going-on-now).
+This guide describes the code as it stands at the end of sprint 16e. [world-rendering.md](world-rendering.md) explains the same code at length, with the rules' sources and how worlds are drawn. The rules are in [architecture.md](../architecture.md#celestial-bodies) and, in full, in the folder's own [CLAUDE.md](../../src/model/surface/CLAUDE.md), which has an entry for every file. The code cites decisions as `S16d-<n>` ([sprint-16d.md](../../planning/sprint-16d.md)). Which facts tell two worlds of a kind apart is in [generator.md](generator.md#6-the-present-day-worlds-traits-and-what-is-going-on-now).
 
 ## 1. From facts to pictures
 
@@ -87,4 +87,4 @@ This split is the point of the layer (decision 683). What a world *is* stays apa
 
 **A new kind of world:** a family in `familyOf` and `PREPARE` (`layers.ts`), its file in `kinds/`, its estimate in `tint.ts`, and an input in `testInputs.ts`, which brings it into the general tests.
 
-**A new way of seeing** (thermal, radar, another filter): a reader of the layers beside `paint`, with its own value of `Band`. Don't put it into the layers, and don't leave anything out of them because today's picture doesn't show it.
+**A new way of seeing** (radar, another filter; heat is there since sprint 16e, read by `sensing/`): a reader of the layers beside `paint`, with its own value of `Band`. Don't put it into the layers, and don't leave anything out of them because today's picture doesn't show it.

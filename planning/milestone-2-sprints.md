@@ -4,7 +4,7 @@ This breaks [milestone 2](milestones.md#2-discovery-generated-systems-and-explor
 
 Numbering continues from milestone 1, at **13**, because code comments cite decisions as `S<sprint>-<n>` and a second sprint 1 would make them ambiguous.
 
-**How sure this is.** Sprints 13 to 16d are complete; 16d (generated surfaces, [sprint-16d.md](sprint-16d.md)) was added during sprint 15, as 16b was. Next is 16e (real units, cached maps and the sensors view), planned in [sprint-16e.md](sprint-16e.md) after a discussion with the user, and not started. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
+**How sure this is.** Sprints 13 to 16d are complete; 16d (generated surfaces, [sprint-16d.md](sprint-16d.md)) was added during sprint 15, as 16b was. 16e (real units, cached maps and the sensors view, [sprint-16e.md](sprint-16e.md)) is built, and waits for its closing look with the user ([16e-closing-look.md](notes/16e-closing-look.md)). Next is 16f, split off from it, which is to be planned in detail. A small sprint for more bands comes before 19. Sprints 17 to 20 are likely, though their details depend on what the generator turns out to make. Sprints 21 to 23 are a sketch.
 
 ## At a glance
 
@@ -18,10 +18,12 @@ Numbering continues from milestone 1, at **13**, because code comments cite deci
 | 16b | Wide binaries and red giants | Meet systems with a distant second star, or round a swollen old one |
 | 16c | Body-level diversity | Find worlds and moons with characters of their own |
 | 16d | Generated surfaces | See each world's history on its face |
-| 16e (planned) | Real units, cached maps and the sensors view | Open a system a second time with no wait, and see a world through a ship's telescope, by eye or by CCD |
+| 16e (built; closing look to come) | Real units, cached maps and the sensors view | Open a system a second time with no wait, and see a world through a ship's telescope, by eye, by CCD or by its heat |
+| 16f (to be planned) | Climate, the map and the real worlds | See one climate on the map, in the ice and in heat |
 | **Part B: exploring them** | | |
 | 17 | The known world | Start a system in partial ignorance |
 | 18 | The arrival | Fly the mothership in, and capture or be lost |
+| 18b (in outline) | More bands | Tell ice, salts and clays apart by comparing two bands |
 | 19 | Observing | Find small bodies and pin down their orbits |
 | 20 | Probes and proving deposits | Launch probes, survey bodies and build confidence |
 | 21 | Ship design | Design your own probes and pay for them from the stock |
@@ -195,12 +197,14 @@ Detailed plan: [sprint-16d.md](sprint-16d.md), which settles the method (maps) a
 
 Added at sprint 16d's closing look, and planned with the user on 1 January 2027: [sprint-16e.md](sprint-16e.md). The outline it started from is [handoff-16e.md](notes/handoff-16e.md).
 
+**Built** (steps 1 to 16, with 11b and 14a to 14e added on the way), decisions 688 to 705. Not closed: the closing look with the user is still to be held.
+
 **Goal:** a generated system's maps are made once, in the background, and kept on disk; the whole generation record is there for the game to read; and a Sensors view shows a world as a telescope on a ship would see it, by eye, by CCD or by a thermal sensor.
 
 - **Real units:** maps hold temperature and melt, not glow; a browser test ties each shader to its TypeScript twin. The map's look doesn't change.
 - **The record:** its types move down to `model/`, with one accessor. The generator learns a field's strength and axis, an ocean's salt, and whether a world once melted.
 - **The cache:** maps and record in IndexedDB, for the last 5 systems (10 until 1 January 2027, when their size was known); a background fill with a progress indicator.
-- **The sensors view** (S): a fixed list of telescopes, the eye with its adaptation, a CCD with integration time, stretch and a histogram, three filters, a thermal sensor, zoom and pan.
+- **The sensors view** (S): a fixed list of telescopes, the eye with its adaptation, a CCD with integration time, stretch and a histogram, three filters, a thermal sensor, zoom and pan. Look 2 added real pixels and mosaics, rules for the automatic exposure, exposures that take game time, and shadows and eclipses.
 
 **Moved out of the outline:** the fixed set of systems and a build step that makes them ahead (next, filling the same cache); dust by physics (a sprint of its own); radar, height and the other sensors (sprints 19 to 21); telescopes as ship parts with costs and limits.
 
@@ -214,10 +218,14 @@ Split off from sprint 16e at its look 2 (1 January 2027; [16e-questions.md](note
 
 - **The climate in the model:** `climateOf` is put right for worlds without air, whose hot side is too hot. The day's course moves from `model/sensing/` down to the world's model, with the real planets in it. Check first that the generator's facts for ice agree.
 - **Frost in heat:** ground gets no colder than where its air freezes out. White frost by season on the map is for later.
+- **Giants' belts and smog's own warmth in heat** (decision 705; [16e-bands.md](notes/16e-bands.md), section 4): a generated giant's heat map already holds its belts, and the picture doesn't use them; Titan, and so any smog world, is some hundreds of times too faint near 9 µm.
+- **Heat through air,** at the sprint's end, after the climate (705): water vapour, carbon dioxide and dust, with the air's own temperature, in `model/` beside the climate.
 - **The map's aurorae:** at their true light, and by the generator's stored field strength.
 - **The real Solar System:** Saturn's B ring.
-- **The review of the telescopes:** every class and its definition, the 30 m class's eye and its cold.
+- **The review of the telescopes:** every class and its definition, the 30 m class's eye and its cold. Also from 16e: the 1 m class's pixel, which is coarser than what its mirror resolves; whether the Webb and Roman classes should have filters past red; the limit of 120 K for heat; readout times, assumed for four of the nine.
 - **The map's reference pictures** in `test/smoke/shaders/` are recorded anew, once the user has seen pictures from before and after.
+
+**Left by 16e, with no place yet:** shadows in heat, where the ground must cool and warm again; mosaics taken frame by frame. **Proposed, not decided:** the red of a lunar eclipse, light that a planet's air bends into its shadow (a question for [16e's closing look](notes/16e-closing-look.md)).
 
 ### Sprint 17 — The known world
 
@@ -228,6 +236,7 @@ Split off from sprint 16e at its look 2 (1 January 2027; [16e-questions.md](note
 - One selector through which the map, the System tab, the inspectors, targets and tools read bodies. Estimates are shown as ranges, and orbits with an uncertainty band.
 - Planning refuses targets whose orbit is too uncertain.
 - A developer switch between the true and known views.
+- _An idea, not decided, for this sprint or one after it:_ the map draws a world only as sharply as it has been seen ([gameplay-ideas.md](../docs/gameplay-ideas.md#exploration-and-discovery)).
 
 **Done when:** a test proves that no hidden body or value reaches the interface, and raising a body's knowledge updates it everywhere.
 
@@ -268,6 +277,16 @@ Split off from sprint 16e at its look 2 (1 January 2027; [16e-questions.md](note
   6. **Capture burns at small planets** lost 1–1.8 km/s (about 10%) to the finite correction over 25–36 min. Near the margin they are refused with "Not enough Δv for the finite burn".
 - **Step 6's failures on far planets** (30 seeds, the stand-in from its planet to each planet further out, counting only cases where the Δv sufficed): 29 failures. About two thirds were arrivals past the 10-year prediction (break 3), which give "No encounter" or "loses the aim point". The rest were ejection burns of 11–19 km/s, 25–40 min long, from a low parking orbit. Such a burn takes a large share of the orbit, so the correction loses the aim point (decision 502). The arrival itself doesn't need these ejections, but every departure from a captured orbit will.
 - **Judgement: the sprint needs more room.** Decided: add a first step (the first bullet above) rather than split the sprint. That step fixes the porkchop's lead and axes, the scaled tolerances and the horizon for open orbits. The capture tool then has to search (aim the periapsis with an early correction, choose bind or circularise, star or planet, and Oberth at a giant), because a fixed-time Intercept isn't enough. Long ejection burns (decision 502) stay a risk for sprint 20's probes and for leaving a captured orbit.
+
+### Sprint 18b — More bands
+
+A small sprint of its own before sprint 19, which will use it: the user's decision of 2 January 2027 (705). In outline only; details when it comes. The number is a working name. The study is [16e-bands.md](notes/16e-bands.md).
+
+**Goal:** a telescope tells kinds of ground apart that look alike to the eye.
+
+- **What the ground is, kept on disk,** and a band painted from it when asked for. Five cached systems may then take about 480 MB (estimated), up from 320.
+- **New bands on the CCD** (i′, z′, u′ and 889 nm) **and an infrared camera** (1.25, 1.5, 2.2 and 2.3 µm).
+- **A comparison of two bands.** The game doesn't name what a band shows: that waits for sprint 19.
 
 ### Sprint 19 — Observing
 

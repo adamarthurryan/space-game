@@ -175,6 +175,8 @@ The air's temperature by height belongs in `model/`, beside 16f's climate, and n
 
 ## 6. Questions for the user
 
+**Answered by the user on 2 January 2027: yes to all three recommendations** (decision 705). The other proposals of this study stay proposals.
+
 1. **May five systems take about 480 MB on disk, up from 320?** That buys every band, present and future. *Recommended: yes.* Otherwise each world takes up to 7 s the first time it is looked at in a new band.
 2. **When?** *Recommended:* belts and smog in 16f, and air in heat at its end, on the new climate; the bands and the infrared camera as a small sprint of their own before sprint 19, which would use them.
 3. **Should the game name what a band shows** ("water ice likely"), or only show the picture? *Recommended:* the picture and a comparison of two bands for now, with one line on what the band is good for. Naming is for sprint 19, when a reading shifts belief.

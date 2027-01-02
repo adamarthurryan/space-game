@@ -9,6 +9,7 @@ This guide describes the code as it stands at the close of sprint 16d (milestone
 | File | What it is |
 |---|---|
 | `vec3.ts` | `Vec3`, a plain `{ x, y, z }` float64 vector, and its operations |
+| `shadows.ts` | How much of a star's disc another ball hides, and where its shadow falls (sprint 16e) |
 | `units.ts` | Internal units, physical constants, angle wrapping, unit conversions |
 | `time.ts` | Julian dates, calendar dates and sim time (TDB, no UTC) |
 | `roots.ts` | Bisection, Brent's method, and a scan for the first bracket |

@@ -1,6 +1,6 @@
 # How a world is drawn: a guide
 
-> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** sprint 16e's step 14e (2 January 2027, after look 2): the sensors view draws the same worlds in real units, with a telescope's halo, by CCD, by eye or by their heat, and smeared by what moves in a long exposure, the ship too, with air that is lit along the line of sight, in exposures that take game time, with shadows of bodies and rings on each other, and counted by each camera's real pixels ([section 17](#17-exposure-what-is-physical-and-what-is-for-looks)). Since sprint 16d: maps hold heat in place of glow, and true slopes; Surface detail is Low or Medium; maps are kept on disk; and a whole system's are made in the background when it is opened ([section 14](#14-sizes-worker-memory)).
+> **A living guide.** Kept up to date in the same way as [generator.md](generator.md): at the end of each sprint, and at each look checkpoint, for the rest of milestone 2 (root `CLAUDE.md`), when `src/model/surface/` or how bodies are drawn changes. **Last brought up to date:** the end of sprint 16e (2 January 2027, all its steps built, before its closing look): the sensors view draws the same worlds in real units, with a telescope's halo, by CCD, by eye or by their heat, and smeared by what moves in a long exposure, the ship too, with air that is lit along the line of sight, in exposures that take game time, with shadows of bodies and rings on each other, and counted by each camera's real pixels ([section 17](#17-exposure-what-is-physical-and-what-is-for-looks)). Since sprint 16d: maps hold heat in place of glow, and true slopes; Surface detail is Low or Medium; maps are kept on disk; and a whole system's are made in the background when it is opened ([section 14](#14-sizes-worker-memory)).
 
 This guide follows a generated world from its saved facts to the screen. It is the companion of [generator.md](generator.md), which ends where this one begins: at a body's `WorldFacts`. It covers two layers of work: working out what the world is like, place by place (`src/model/surface/`), and drawing it (`src/app/store/` for the jobs, `src/app/render/` for the materials). Like the other guides it is for human coders and reviewers, not a source of truth. Where it disagrees with [architecture.md](../architecture.md#celestial-bodies), [features.md](../features.md), [decisions.md](../decisions.md) or the folders' own `CLAUDE.md` files, those win, and this guide should be fixed.
 
@@ -502,7 +502,7 @@ Left out of it: glare from what is outside the picture, the eyepiece's round edg
 - **Cloud and giants.** A camera sees no deeper than the air lets heat out. A giant's temperature in the record is that at 1 bar; its light leaves from higher and colder gas, so it is drawn at its effective temperature: the sunlight it takes in, and heat of its own by its mass. That is 124 K for Jupiter, not 165. Thick cloud does the same, so Venus is 227 K at its tops, and not 737. Air seen at a slant is seen higher up, and the disc darkens to its edge (Eddington's law).
 - **Lava** is the map's melt over that, by its share.
 - **The scale** goes from the coldest to the hottest of the target's disc, or by hand. Under what stands out from the noise by 3 times it is black, and the panel says from what temperature that is ("Counts from"). Automatic exposures are for the ground, and lava burns out (step 14c, below): mark a night side to see it. The night beside a bright day also holds the telescope's halo, which adds a few kelvin (the Moon's midnight, alone in the view, reads 106 for 103).
-- **Left out:** clear air is taken as clear, though water vapour and thick CO₂ dim this band; frost, which holds a polar night at the temperature its air freezes at (Mars's winter pole reads 125 K, colder than dry-ice frost lets it get); eclipses, light from neighbours and a companion star's heat, sunlight sent back (next to nothing here), mountains, weather and a giant's belts.
+- **Left out:** clear air is taken as clear, though water vapour and thick CO₂ dim this band (ground under a few bar of CO₂ is shown some 35 to 55 K too warm); frost, which holds a polar night at the temperature its air freezes at (Mars's winter pole reads 125 K, colder than dry-ice frost lets it get); warm smog high above cold ground (Titan reads 88 K, where Spitzer saw some 130 near 9 µm, so every smog world is far too faint there); eclipses, light from neighbours and a companion star's heat, sunlight sent back (next to nothing here), mountains, weather and a giant's belts.
 - **The telescope's own warmth** (step 14b): its mirrors give off 8% of a black body's light at their temperature, which is fixed (`ownWarmth`). Its mean is taken off the picture, but its grain stays and it takes its room in each pixel's well, so a longer exposure stops helping once it is full. With optics at 100 K one pixel tells nothing under some 64 K from it, and with the Webb class's 45 K nothing under some 42 K in an hour. Where a pixel of the picture is the mean of many, it is a few kelvin less. Only optics under 120 K carry the sensor at all, a limit of our own. Of what stands out from the grain, up to 1% of the pixels is taken for chance, and the panel then names no temperature.
 
 **Smear** (step 14; `turnPixels`, `momentsOf` and `hidesAll` in `model/sensing/`, drawn by `SensorBodies`). A body that moves, or whose ground turns, by more than half a pixel during the exposure is drawn at several moments of it and averaged, between steps (1) and (2) above. The exposure ends at the picture's time.
@@ -613,7 +613,7 @@ What is already apart: heights, materials, temperature and melt are physical val
 
 ## 22. Planned and discussed
 
-From [16d-questions.md](../../planning/notes/16d-questions.md) and [handoff-16e.md](../../planning/notes/handoff-16e.md), where the reasons are. The next sprint's plan, [sprint-16e.md](../../planning/sprint-16e.md), says which of these it builds.
+From [16d-questions.md](../../planning/notes/16d-questions.md) and [handoff-16e.md](../../planning/notes/handoff-16e.md), where the reasons are. What sprint 16e built of them is said beside each; what it decided is in [decisions.md](../decisions.md), 688 to 705.
 
 ### Decided
 
@@ -623,8 +623,10 @@ From [16d-questions.md](../../planning/notes/16d-questions.md) and [handoff-16e.
 - **Clues follow the past, not the deposit.** Pale crust and stained pools show wherever a world's past would cause them, if that is plausible.
 - **Fields' strength and axis come from the generator,** in place of `fieldStrength` and `dipoleOf`. (Sprint 16e's step 5 saves both as `WorldFacts.field`. The axis is the one drawn here, by `magneticAxis`; the aurorae keep `fieldStrength`, so that the map stays as it was, S16e-2.)
 - **Dust becomes a local layer, and is modelled by physics.**
-- **Exposure belongs to a view:** cameras with rules of their own. A default game view stays much as today. The aurorae's night exposure goes then.
-- **Cameras get the true air;** a survey camera may take it out.
+- **Exposure belongs to a view:** cameras with rules of their own. A default game view stays much as today. (Built in sprint 16e as the sensors view. On the map the aurorae's night exposure stays until sprint 16f looks at them.)
+- **Cameras get the true air** (built); a survey camera may take it out (not built).
+- **For sprint 16f:** `climateOf` put right for worlds without air, and the day's course moved from `sensing/warmth.ts` into the model, for the map, ice and heat to read alike; frost, giants' belts and smog's own warmth in heat, and heat through air at the end; the map's aurorae at their true light; Saturn's B ring. The map's recorded pictures may then be recorded anew, once the user has seen it before and after.
+- **For a small sprint before 19** (decision 705): what the ground is kept on disk, new bands painted from it when asked for, and an infrared camera ([16e-bands.md](../../planning/notes/16e-bands.md)).
 - **The night side stays black** at a usual exposure, but for twilight.
 - **Later sprints:** volcanic worlds (dark, dull ones and soft blotches), stars and minor bodies, the rule for crater rays, solar weather that aurorae answer to.
 - **Left as they are:** the Earth's sea tint, 8% of volcanoes active, buried deposits.
@@ -633,8 +635,8 @@ From [16d-questions.md](../../planning/notes/16d-questions.md) and [handoff-16e.
 
 - How many systems, how they are chosen, where the files live, how sharp they are, and whether any other seed can still be played.
 - What becomes of saves.
-- Which cameras come first, or [cameras and sensors](../../planning/notes/evidence-and-instruments.md); whether they are parts of ships; who sets the exposure; how unseen wavelengths are drawn.
-- What layers they need that we lack: minerals by place, day and night temperatures, ice thickness.
+- Which sensors come after the eye, the CCD, heat and the infrared ([evidence-and-instruments.md](../../planning/notes/evidence-and-instruments.md)), and what layers they need that we lack: minerals by place, ice thickness.
+- **The red of a lunar eclipse,** from light that air bends into the shadow.
 - **Closer views** and **clouds that move:** kept open. Step 13's notes in [sprint-16d.md](../../planning/sprint-16d.md#step-13-notes-performance) say what stands in the way and what each would cost.
 
 ## 23. Recipes

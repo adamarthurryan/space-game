@@ -2,7 +2,7 @@
 
 `src/foundation/content/` is the game's data: module types (backbones, engines, tanks), resources, preset ship designs, the raw materials of deposits, a shortlist of generated systems and the telescopes, as typed TypeScript. It is not a layer in the stack so much as a shared library beside it. **Any layer may import it, and it imports nothing outside itself.** Like the layers below `app/`, it may not use React, three.js or any nondeterminism.
 
-This guide describes the code as it stands at step 10 of sprint 16e (milestone 2). The design is in [architecture.md](../architecture.md), "Content files"; the code cites decisions as `S<sprint>-<n>` (S3-3 is decision 3 of `planning/archive/sprint-3.md`; from sprint 13 on, the plans are in `planning/`).
+This guide describes the code as it stands at the end of sprint 16e (milestone 2). The design is in [architecture.md](../architecture.md), "Content files"; the code cites decisions as `S<sprint>-<n>` (S3-3 is decision 3 of `planning/archive/sprint-3.md`; from sprint 13 on, the plans are in `planning/`).
 
 ## 1. Architecture
 

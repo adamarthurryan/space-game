@@ -122,23 +122,31 @@ _Ways to fill the gaps:_ work out fine detail for a place only when it is survey
 | Orbit | Full maps, mineral surveys, gravity maps |
 | Landing | Confirmed composition at one site |
 
+- _Idea, for a future sprint (the user's, 2 January 2027; not decided):_ **the map shows a world by what is known of it.** Knowledge comes from looking through a telescope or sensor. A distant, blurry picture gives blurry knowledge of the ground and clouds on the side that faced the ship, and the map then wears a blurry surface there. The other side is featureless grey, or a colour based on what has been seen so far. The real Solar System isn't known from the start either: its surfaces have to be discovered too (the user's answer, the same day).
+  - _Claude's notes, not confirmed:_ for each world, keep a coarse grid of the finest detail that each patch has been seen at, with its date, in place of whole pictures; the map then draws from the smaller copies of its maps that exist already, at that detail. Only lit ground counts, and grain and smear limit detail as well as distance. Ground stays known, while clouds go out of date. Watching a turning world fills in its other side. Heat and later bands would each have a grid of their own.
+  - _Open:_ what unseen ground looks like; what old clouds look like; whether it is part of sprint 17 or a sprint right after it, as 17 is already the riskiest change.
+- _Idea, unscheduled and undecided (the user's, 2 January 2027):_ **replaying the discovery of the real Solar System.** The user isn't sure that it will have a place in the finished game. One way to play it would be to recreate its discovery: first through telescopes on the Earth, limited by atmospheric seeing, then by launching space probes, with finer resolution and detail as they go, replaying the history of uncrewed spaceflight. It would rest on the idea above, the map that shows a world by what is known of it.
+  - _Claude's notes, not confirmed:_ it would need telescopes on a planet's ground, with seeing (a blur of about an arcsecond, from memory) and day, night and weather; a starting date in the past; and probes (sprint 20) and launches from the Earth.
 - _Idea:_ a body's history leaves clues, such as old river channels, an odd density or a magnetic field. Players bet on where deposits are, then find out by going there.
 - _Idea:_ higher tech needs more specific elements, so it demands deeper exploration.
 - _Idea:_ finding a rich deposit can allow local vitamin production and change the whole supply chain.
 - _Idea:_ cheap, expendable probes do the scouting.
-- _Idea, for the survey sprints:_ **instruments read the same world the map is painted from.** A generated world's surface is worked out as physical layers first (`src/model/surface/`: height, ground type, temperature, age and wear, molten rock), and the visible map is one reading of them (S16d-9). `surfaceAt` gives any one place. So a thermal camera could read temperature, ground type and melt; radar height, roughness and ground type, under haze and cloud; an altimeter height; a spectrometer ground type. What the layers don't hold yet:
+- _Idea, for the survey sprints:_ **instruments read the same world the map is painted from.** A generated world's surface is worked out as physical layers first (`src/model/surface/`: height, ground type, temperature, age and wear, molten rock), and the visible map is one reading of them (S16d-9). `surfaceAt` gives any one place. So radar could read height, roughness and ground type, under haze and cloud; an altimeter height; a spectrometer ground type. What the layers don't hold yet:
   - **Minerals:** rock is only "bare rock" or "lava". Since sprint 16d's step 10 the surface model knows how pale and how rusted a whole world's rock is, and where pale crust and salt lie; ores and minerals by place would be more.
   - **Below the surface:** ice depth, crust thickness, buried water, gravity, local magnetism.
-  - **Change over time:** temperature is a yearly mean, without day, night or seasons.
+  - **Change over time:** temperature is a yearly mean, without day, night or seasons. The thermal sensor works out the day for itself; sprint 16f moves that into the model (decision 702).
   - **Fine detail:** a pixel is about 20 km on an Earth.
-  - _From the user, December 2026:_ future sprints will show the same worlds in different ways and under different assumptions: a CCD or the human eye; radio, microwave and infrared; bandpass filters; different exposures. So keep what a world is (layers, make-up, temperatures, sky) apart from how it is seen (colours, white balance, exposure, glow), and don't trade either for speed.
+  - _From the user, December 2026:_ future sprints will show the same worlds in different ways: radio, microwave and infrared; more bandpass filters. (The eye, a CCD, three filters, heat from 8 to 12 µm and exposures were built in sprint 16e, decisions 692 to 703.) So keep what a world is (layers, make-up, temperatures, sky) apart from how it is seen (colours, white balance, exposure, glow), and don't trade either for speed.
   - _From the user, December 2026:_ worlds may later be drawn from closer and in more detail, so features stay defined on the globe itself and not by a map's size; and clouds may one day move, so they stay apart from the ground, with their winds and rules usable on their own.
 
-- _Ideas from planning sprint 16e_ (the user's, 1 January 2027; none scheduled, see "Later work" in [sprint-16e.md](../planning/sprint-16e.md)):
-  - ships own particular telescopes and instrument packages, chosen among in the Sensors view; its left sidebar may become a list of telescopes or sensors;
-  - what a telescope needs becomes its cost and its limits: cold optics mean a sunshield or a cooler, limits on which way it may point from the star, time to cool down;
-  - a CCD exposure that takes game time to build up, and is kept as an observation;
-  - more bands than three (u′, i′, z′, a methane band), each showing something the eye doesn't.
+- _Ideas from sprint 16e_ (none scheduled, unless it says so):
+  - ships own particular telescopes and instrument packages, chosen among in the Sensors view; its left sidebar may become a list of telescopes or sensors (the user's, 1 January 2027);
+  - what a telescope needs becomes its cost and its limits: cold optics mean a sunshield or a cooler, limits on which way it may point from the star, time to cool down (the user's);
+  - an exposure kept as an observation (sprint 17). That exposures take game time is built (decision 697);
+  - a mosaic taken frame by frame, each taking its own time (the user's, look 2);
+  - glare in the eye from what is outside the picture, and after-images (the user's, pinned at look 2); Jupiter's moons, which look fainter by eye than observers report, as a screen's pixel can't be as bright as a star (pinned too);
+  - more bands are settled and scheduled (decision 705). Still only proposals of [16e-bands.md](../planning/notes/16e-bands.md): how high each cloud stands, in heat; separate filters within heat, which would tell oxygen and carbon dioxide; spectra; frost by season;
+  - the red of a lunar eclipse: the light that a planet's air bends into its shadow. A step of its own; not decided.
 
 ## Landing and surface operations
 

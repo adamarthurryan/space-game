@@ -2,7 +2,7 @@
 
 What a telescope's sensors make of a world, in real units (sprint 16e; `S16e-<n>` in the code is a decision of `planning/sprint-16e.md`). Pure functions. Imports only `math/`, `content/`, `system/` and `surface/`, by lint: no ships, so a viewer's place comes in as a plain vector.
 
-The sensors view uses it: `store/useSensors.ts` (framing) and `ui/sensors/` (limits, sharpness, the histogram's words) from step 10 of sprint 16e; `app/render/sensor/` draws the picture: the CCD's since step 11, the eye's since step 12, the thermal sensor's since step 13, and smear since step 14.
+The sensors view uses it: `store/useSensors.ts` (framing) and `ui/sensors/` (limits, sharpness, the histogram's words) from step 10 of sprint 16e; `app/render/sensor/` draws the picture: the CCD's since step 11, the eye's since step 12, the thermal sensor's since step 13, smear since step 14, the exposures of `auto.ts` and `stack.ts` since 14c and 14d, and shadows (`foundation/math/shadows.ts`, drawn by `app/render/shadows.ts`) since 14e.
 
 Import from `index.ts`:
 
@@ -24,7 +24,7 @@ The telescopes, sensors and filters are data, in `foundation/content/telescopes.
 
 Rules:
 
-- **Real units.** Light is W/m² per band, or cd/m² where an eye is meant; wavelengths and apertures are metres; distances and radii km, as in `system/`; angles rad. No constant is set for looks, but for how bright a screen shows what the eye is used to (`shownAt`, `DAY`).
+- **Real units.** Light is W/m² per band, or cd/m² where an eye is meant; wavelengths and apertures are metres; distances and radii km, as in `system/`; angles rad. No constant is set for looks, but for how bright a screen shows what the eye is used to (`shownAt`, `DAY`), and how dark an empty sky is in an automatic stretch (`OVER_NOISE`).
 - **A sensor reads the true world and loses some of it:** to blur, to noise, to saturation.
 - **The eye and the CCD share the light and the optics, and nothing after.**
 - What a shader does (`app/render/sensor/`) has its twin here. Those that have one, or will, say so in their comments, and are closed-form: `grain`, `electrons` and `noiseOf` (`counted`), `addedBy` (`added`), `shown` (`stretched`), `pointShare` (with `wingAt`), `sees` (with `response`, `colourLeft` and `brightnessOf`), `towardsEdge`, and by tables `radianceAt` and `kelvinAt` (`thermalRadiance`). Change both together: `test/smoke/shaders.mjs` compares them. The halo of discs and the eye's glare are drawn by passes, and checked there against `wingAt` and `glareAt`.
