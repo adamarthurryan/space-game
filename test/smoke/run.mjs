@@ -4,7 +4,7 @@
 // non-zero if any file fails.
 //
 //   node test/smoke/run.mjs              all the files in FILES
-//   node test/smoke/run.mjs map ships    only those
+//   node test/smoke/run.mjs map ships    only those (`sensors` is all the parts of the sensors view's: sensors-shell and so on)
 //
 // Environment (besides lib.mjs's):
 //   SMOKE_JOBS  how many files run at once (default: 4, or 1 with SwiftShader, whose rendering
@@ -32,7 +32,13 @@ const FILES = [
   'rendezvous',
   'burns',
   'sidebar',
-  'sensors',
+  'sensors-shell',
+  'sensors-picture',
+  'sensors-points',
+  'sensors-eye',
+  'sensors-heat',
+  'sensors-smear',
+  'sensors-edge',
   'generated',
   'systems',
   'surfaces',
@@ -48,7 +54,12 @@ const FILES = [
  */
 const SOLO = new Set(['transfers', 'saves']);
 
-const files = process.argv.length > 2 ? process.argv.slice(2) : FILES;
+const files =
+  process.argv.length > 2
+    ? process.argv
+        .slice(2)
+        .flatMap((name) => (name === 'sensors' ? FILES.filter((f) => f.startsWith(name)) : name))
+    : FILES;
 const jobs = Number(
   process.env.SMOKE_JOBS ?? (useGpu ? Math.min(4, Math.max(1, availableParallelism() / 2)) : 1),
 );

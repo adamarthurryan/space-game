@@ -164,6 +164,8 @@ export class SurfaceTextures {
   private readonly drawGlow: DrawGlow | null;
   private readonly shines: Shines;
   private frame = 1;
+  /** How many maps have come, of every level. */
+  arrived = 0;
 
   /** Without `drawGlow` (tests, which have no renderer) hot ground doesn't shine. */
   constructor(
@@ -253,6 +255,7 @@ export class SurfaceTextures {
   }
 
   private wear(skin: Skin, map: SurfaceMap): void {
+    this.arrived++;
     const before = skin.worn;
     const textures = texturesOf(skin.input, map, this.anisotropy, this.drawGlow, this.shines);
     skin.worn = { level: map.level, map, textures };
@@ -277,6 +280,11 @@ export class SurfaceTextures {
     const n = { 0: 0, 1: 0, 2: 0 };
     for (const s of this.skins) if (s.worn && s.clouds === clouds) n[s.worn.level]++;
     return n;
+  }
+
+  /** How many maps are asked for and haven't come yet. */
+  awaited(): number {
+    return [...this.skins].filter((s) => s.asked).length;
   }
 
   /** Bytes of these textures on the GPU: four a pixel in colour or glow, two for slopes or clouds, one for wind, and a third more for mipmaps. */

@@ -47,6 +47,7 @@ import {
   targetOf,
   useSensors,
   type SensorReading,
+  type SensorsState,
 } from '../../store/useSensors';
 import { useWorld } from '../../store/useWorld';
 import { BodyTextures, browserLoader } from '../bodyTextures';
@@ -115,6 +116,8 @@ export class SensorRenderer {
   private width = 1;
   private raf = 0;
   private key: readonly unknown[] = [];
+  /** How many maps had come when the last picture was drawn. */
+  private worn = 0;
   private drawnAt = -Infinity;
   /** ms: the last frame, drawn or not. */
   private framedAt = performance.now();
@@ -201,29 +204,12 @@ export class SensorRenderer {
     const ship = sensorShipOf(state, world);
     const aim = targetOf(state);
     if (ship === null || aim === null) return;
-    const settings = settingsOf(state);
-    const view = drawnView(state);
     const atEyepiece = state.sensor === 'eye';
     if (atEyepiece) {
       if (this.key[3] !== 'eye' && this.key.length > 0) this.eye.reset();
       this.eye.wait(now);
     }
-    const look = [
-      ship,
-      aim,
-      state.telescope,
-      state.sensor,
-      settings.filter,
-      view.field,
-      ...view.offset,
-      settings.exposure,
-      settings.stretch,
-      settings.balance,
-      settings.scale,
-      this.width,
-      this.held,
-    ];
-    const key = [...look, world.clock.t];
+    const { look, key } = this.asked(state, ship, aim, world.clock.t);
     const changed = (upTo: number) =>
       key.length !== this.key.length || key.slice(0, upTo).some((v, k) => v !== this.key[k]);
     this.took ??= now - this.drawnAt;
@@ -241,9 +227,53 @@ export class SensorRenderer {
     if (!this.draw(world, measure)) return;
     if (atEyepiece) this.showEye(now);
     this.key = key;
+    this.worn = this.maps().worn;
     this.drawnAt = now;
     this.took = null;
     if (measure) this.measuredAt = now;
+  }
+
+  /** What a picture shows: `look` is what is looked at and how, and `key` the time too. */
+  private asked(state: SensorsState, ship: string, aim: string, t: number) {
+    const settings = settingsOf(state);
+    const view = drawnView(state);
+    const look = [
+      ship,
+      aim,
+      state.telescope,
+      state.sensor,
+      settings.filter,
+      view.field,
+      ...view.offset,
+      settings.exposure,
+      settings.stretch,
+      settings.balance,
+      settings.scale,
+      this.width,
+      this.held,
+    ];
+    return { look, key: [...look, t] };
+  }
+
+  /** How many maps its bodies wear, and how many more they wait for. */
+  private maps(): { worn: number; awaited: number } {
+    const states = Object.values(this.textures.states());
+    return {
+      worn: this.surfaces.arrived + states.filter((s) => s === 'loaded').length,
+      awaited: this.surfaces.awaited() + states.filter((s) => s === 'pending').length,
+    };
+  }
+
+  /** Whether the last picture is of what is set now, with all the maps it asked for (the smoke checks wait for that). */
+  private settled(): boolean {
+    const state = useSensors.getState();
+    const { world } = useWorld.getState();
+    const [ship, aim] = [sensorShipOf(state, world), targetOf(state)];
+    if (state.gliding || ship === null || aim === null) return false;
+    const { key } = this.asked(state, ship, aim, world.clock.t);
+    const { worn, awaited } = this.maps();
+    const same = key.length === this.key.length && key.every((v, k) => v === this.key[k]);
+    return same && awaited === 0 && worn === this.worn;
   }
 
   /** A step of the way to the view that was chosen, in real time; the whole of it at once for those who asked for less motion. */
@@ -617,6 +647,7 @@ export class SensorRenderer {
     const { last, measured } = this;
     return {
       pictures: this.pictures,
+      settled: this.settled(),
       width: this.width,
       height: SENSOR_GRID,
       seed: this.seed,

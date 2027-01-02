@@ -2166,7 +2166,7 @@ Open access: <https://arxiv.org/abs/1711.00977> · Record: <https://doi.org/10.1
 - The Moon's ground has a thermal inertia of 55 ± 2 J m⁻² K⁻¹ s^−½ at 273 K.
 - The Moon's equator is at 385 K at noon, 101 K at midnight and 95 K at the least (its table A2, after Vasavada et al. 2012, J. Geophys. Res. 117, doi 10.1029/2011je003987, which we didn't open).
 
-Used in: `src/model/sensing/warmth.ts`, `src/model/sensing/warmth.test.ts`, `test/smoke/sensors.mjs`
+Used in: `src/model/sensing/warmth.ts`, `src/model/sensing/warmth.test.ts`, `test/smoke/sensors-heat.mjs`
 
 ### Head 1992
 
@@ -2754,7 +2754,7 @@ Open access: <https://ssd.jpl.nasa.gov/planets/phys_par.html>
 - GM and mean radius of the moons; masses and radii of planets and moons; mean radius of the planets and Pluto.
 - Sidereal rotation periods of the planets in days (Pluto -6.3872; Jupiter 0.41354, the Earth 0.99727).
 
-Used in: `src/generation/scenarios/data/physical.ts`, `src/generation/scenarios/realSystem.test.ts`, `src/generation/systems/solarReference.ts`, `test/smoke/sensors.mjs`
+Used in: `src/generation/scenarios/data/physical.ts`, `src/generation/scenarios/realSystem.test.ts`, `src/generation/systems/solarReference.ts`, `test/smoke/sensors-smear.mjs`
 
 ### JPL planetary elements
 
@@ -2799,7 +2799,7 @@ Open access: <https://ssd.jpl.nasa.gov/sats/elem/>
 - JPL's table puts the Uranian moons at inclination about 0.
 - JPL notes mean elements are not intended for ephemeris computation.
 
-Used in: `docs/architecture.md`, `docs/guides/scenarios.md`, `src/generation/scenarios/data/satellites.ts`, `src/generation/scenarios/realSystem.ts`, `test/smoke/sensors.mjs`
+Used in: `docs/architecture.md`, `docs/guides/scenarios.md`, `src/generation/scenarios/data/satellites.ts`, `src/generation/scenarios/realSystem.ts`, `test/smoke/sensors-smear.mjs`
 
 ### JPL SBDB
 
