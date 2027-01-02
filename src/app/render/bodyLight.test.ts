@@ -342,6 +342,7 @@ describe('the shader', () => {
   const compile = (m: MeshLambertMaterial) => {
     const shader = {
       uniforms: {},
+      vertexShader: ShaderLib.lambert.vertexShader,
       fragmentShader: ShaderLib.lambert.fragmentShader,
     } as unknown as WebGLProgramParametersWithUniforms;
     m.onBeforeCompile(shader, undefined as never);
@@ -395,6 +396,16 @@ describe('the shader', () => {
     expect(over.uLift.value).toBeCloseTo(0.002, 10);
     lightBody(m, { dust: null, water: null }, over);
     expect(m.defines).not.toHaveProperty('UNDER_AIR');
+  });
+
+  it('takes the normal within a ball’s edge in real units alone', () => {
+    const m = new MeshLambertMaterial();
+    const inside = 'centroid varying vec3 vNormal;';
+    lightBody(m, { ...dust(1), real: true });
+    expect(compile(m).vertexShader).toContain(inside);
+    expect(compile(m).fragmentShader).toContain(inside);
+    lightBody(m, dust(1));
+    expect(compile(m).fragmentShader).not.toContain(inside);
   });
 
   it('goes with a glow, and leaves a plain body three.js’s own', () => {

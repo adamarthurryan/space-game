@@ -25,6 +25,7 @@ import {
   balanceOf,
   BAND_RANGES,
   blurPixels,
+  cameraOf,
   brightnessOf,
   colourLeft,
   DARKEST,
@@ -65,6 +66,14 @@ import {
   sharpnessLeft,
   shown,
   momentsOf,
+  MOST_DARK_FILTERS,
+  MOST_FRAMES,
+  mosaicOf,
+  ownWarmth,
+  pixelsIn,
+  roomIn,
+  unwanted,
+  kelvinAt,
   smearPixels,
   scatterOf,
   sunlight,
@@ -192,47 +201,70 @@ describe('optics', () => {
 });
 
 describe('framing', () => {
-  const target = (angularDiameter: number, moons: number | null = null) => ({
-    angularDiameter,
-    moons,
-  });
-
   it('a new target fills 60% of the height', () => {
     expect(0.01 / defaultField(0.01)).toBeCloseTo(0.6, 12);
     expect(defaultField(3)).toBeLessThan(Math.PI / 2);
   });
 
-  it('goes in to where the finest detail is 8 pixels, and out to the moons', () => {
-    const { min, max } = fieldLimits(hubble, ccd, target(40 * ARCSEC));
+  it('goes in to where the finest detail is 8 pixels, or a real pixel if that is coarser', () => {
+    const { min } = fieldLimits(hubble, ccd, 1.2);
     expect(sharpness(2.4, 545e-9) / (min / SENSOR_GRID)).toBeCloseTo(FINEST_PX, 9);
-    expect(max).toBeCloseTo(400 * ARCSEC, 12);
-    const moons = fieldLimits(hubble, ccd, target(40 * ARCSEC, 600 * ARCSEC));
-    expect(moons.min).toBe(min);
-    expect(moons.max).toBeGreaterThan(1200 * ARCSEC);
+    const small = telescope('class-1m');
+    expect(small.cameras.ccd.pixel).toBeGreaterThan(sharpness(1, 545e-9));
+    const nearest = fieldLimits(small, ccd, 1.2).min / SENSOR_GRID;
+    expect(small.cameras.ccd.pixel / nearest).toBeCloseTo(FINEST_PX, 9);
   });
 
-  it('the eye goes no wider than its pupil allows: the 6 m and 30 m classes take in no planet’s moons', () => {
-    // Jupiter and Callisto from 5 AU.
-    const jupiter = target(39 * ARCSEC, 519 * ARCSEC);
+  it('goes out to some 200 frames, whatever the shape of the picture and of the frame', () => {
+    for (const t of TELESCOPES)
+      for (const s of [ccd, thermal])
+        for (const aspect of [0.5, 1, 1.2, 2.5]) {
+          const camera = cameraOf(t, s);
+          if (!camera) continue;
+          const { max } = fieldLimits(t, s, aspect);
+          const { columns, rows } = mosaicOf(camera, max, aspect);
+          const what = `${t.id} ${s.id} ${aspect}: ${columns} × ${rows}`;
+          expect(columns * rows, what).toBeLessThanOrEqual(MOST_FRAMES);
+          expect(columns * rows, what).toBeGreaterThan(0.6 * MOST_FRAMES);
+          expect(columns * camera.field.width, what).toBeGreaterThan(max * aspect * (1 - 1e-9));
+          expect(rows * camera.field.height, what).toBeGreaterThan(max * (1 - 1e-9));
+          // 60° is the widest of all.
+          if (max > 1.04) continue;
+          const wider = mosaicOf(camera, max * 1.001, aspect);
+          expect(wider.columns * wider.rows, what).toBeGreaterThan(columns * rows);
+        }
+    // A square picture by the Hubble class: 13 × 15 frames of 162″.
+    expect(fieldLimits(hubble, ccd, 1).max / ARCSEC).toBeCloseTo(13 * 162, 6);
+  });
+
+  it('a mosaic has a frame in its middle, and is one frame where that takes all in', () => {
+    const { ccd: camera } = hubble.cameras;
+    const of = (frames: number) => mosaicOf(camera, frames * camera.field.height, 1);
+    expect([0.2, 1, 1.01, 3, 3.01].map((n) => of(n).rows)).toEqual([1, 1, 3, 3, 5]);
+    expect(mosaicOf(camera, camera.field.height, 1.2)).toEqual({ columns: 3, rows: 1 });
+  });
+
+  it('the eye goes as wide as its pupil allows: the 8 m and 30 m classes take in no planet’s moons', () => {
+    // Callisto from Jupiter, from 5 AU.
+    const callisto = 519 * ARCSEC;
     for (const { id, sees } of [
       { id: 'refractor-100mm', sees: true },
-      { id: 'class-6m', sees: false },
+      { id: 'class-8m', sees: false },
       { id: 'class-30m', sees: false },
     ]) {
-      const { max } = fieldLimits(telescope(id), eye, jupiter);
-      expect(max >= 2 * jupiter.moons!, id).toBe(sees);
+      const { max } = fieldLimits(telescope(id), eye, 1.2);
+      expect(max >= 2 * callisto, id).toBe(sees);
       const least = magnificationOf({ field: max, offset: [0, 0] });
-      expect(least, id).toBeGreaterThanOrEqual((telescope(id).aperture / PUPIL) * (1 - 1e-9));
+      expect(least, id).toBeCloseTo(telescope(id).aperture / PUPIL, 9);
     }
   });
 
-  it('there is room to zoom on every telescope, on a point and on a world filling the sky', () => {
+  it('there is room to zoom on every telescope', () => {
     for (const t of TELESCOPES)
-      for (const id of t.sensors)
-        for (const size of [1e-12, 1e-3, 2.5]) {
-          const { min, max } = fieldLimits(t, SENSORS[id], target(size));
-          expect(max / min, `${t.id} ${id}`).toBeGreaterThanOrEqual(FINEST_PX * (1 - 1e-9));
-        }
+      for (const id of t.sensors) {
+        const { min, max } = fieldLimits(t, SENSORS[id], 1.2);
+        expect(max / min, `${t.id} ${id}`).toBeGreaterThanOrEqual(FINEST_PX);
+      }
   });
 
   it('zoom never leaves the limits, and keeps the offset', () => {
@@ -267,19 +299,93 @@ describe('the CCD', () => {
     expect(heat / light).toBeCloseTo((10 / 0.535) * (0.6 / 0.69), 6);
   });
 
-  it('noise is the root of the count when photons rule, and the sensor’s own in the dark', () => {
-    expect(noiseOf(40_000, ccd, { seconds: 1 })).toBeCloseTo(200, 0);
-    expect(noiseOf(0, ccd, { seconds: 0 })).toBe(3.1);
-    expect(noiseOf(0, thermal, { seconds: 1000 })).toBeCloseTo(Math.sqrt(200 + 196), 9);
+  it('a dark filter passes a tenth of the light, and the next a tenth of that', () => {
+    const by = (darkFilters: number) =>
+      electrons(1, hubble, ccd, 1e-7, { seconds: 1, darkFilters }, green);
+    expect(by(0)).toBe(count());
+    expect(by(1) / count()).toBeCloseTo(0.1, 12);
+    expect(by(3) / count()).toBeCloseTo(1e-3, 12);
   });
 
-  it('the automatic exposure leaves the brightest pixel at `AUTO_FILL` of the well', () => {
-    for (const brightest of [0.1, 1, 50]) {
-      const exposure = autoExposure(brightest, hubble, ccd, 1e-8, green);
-      const filled = electrons(brightest, hubble, ccd, 1e-8, exposure, green) / ccd.fullWell;
-      expect(filled).toBeCloseTo(AUTO_FILL, 3);
+  it('noise is the root of the count when photons rule, and the sensor’s own in the dark', () => {
+    expect(noiseOf(40_000, ccd, 0.003)).toBeCloseTo(200, 0);
+    expect(noiseOf(0, ccd, 0)).toBe(3.1);
+    expect(noiseOf(0, thermal, 200)).toBeCloseTo(Math.sqrt(200 + 196), 9);
+  });
+
+  it('of many real pixels a picture’s shows the mean, with the grain that leaves; of a part of one, its own', () => {
+    expect(pixelsIn(3e-7, 1e-7)).toBeCloseTo(9, 9);
+    expect(pixelsIn(1e-8, 1e-7)).toBe(1);
+    expect(noiseOf(5000, ccd, 1, 9)).toBeCloseTo(noiseOf(5000, ccd, 1) / 3, 9);
+    // As `grain` gives it to each of them: the mean of nine.
+    let sum = 0;
+    const spread = noiseOf(5000, ccd, 1);
+    for (let k = 0; k < 4000; k++) {
+      let mean = 0;
+      for (let i = 0; i < 9; i++) mean += (spread * grain(k, i, 1)[0]) / 9;
+      sum += mean ** 2;
     }
-    expect(autoExposure(0, hubble, ccd, 1e-8, green).seconds).toBe(LONGEST);
+    expect(Math.sqrt(sum / 4000) / noiseOf(5000, ccd, 1, 9)).toBeCloseTo(1, 1);
+  });
+
+  const filled = (light: number, t = hubble, sensor = ccd) => {
+    const filter = sensor === ccd ? green : FILTERS.clear;
+    const exposure = autoExposure([light], t, sensor, [filter]);
+    const { pixel, shortest } = cameraOf(t, sensor)!;
+    const all =
+      electrons(light, t, sensor, pixel, exposure, filter) + unwanted(t, sensor, exposure, filter);
+    return { ...exposure, shortest, share: all / sensor.fullWell };
+  };
+  it('the automatic exposure leaves the brightest pixel at `AUTO_FILL` of the well, the telescope’s own warmth included', () => {
+    for (const light of [1e-4, 0.1, 50]) expect(filled(light).share).toBeCloseTo(AUTO_FILL, 3);
+    for (const t of TELESCOPES.filter((t) => t.cameras.thermal))
+      for (const light of [1e-3, 1, 100])
+        expect(filled(light, t, thermal).share, t.id).toBeCloseTo(AUTO_FILL, 3);
+    expect(filled(0)).toMatchObject({ seconds: LONGEST });
+  });
+
+  it('is never shorter than the camera’s shortest: dark filters go in, as few as will do', () => {
+    // The Earth's clouds, and the Sun itself.
+    for (const light of [1e-4, 0.01, 1, 60, 1e7])
+      for (const t of TELESCOPES) {
+        const { seconds, shortest, darkFilters = 0, share } = filled(light, t);
+        expect(seconds, t.id).toBeGreaterThanOrEqual(shortest);
+        expect(share, t.id).toBeCloseTo(AUTO_FILL, 2);
+        expect(darkFilters, t.id).toBeLessThan(MOST_DARK_FILTERS);
+        if (darkFilters > 0) expect(seconds, t.id).toBeLessThan(10.01 * shortest);
+      }
+    expect(filled(1e-4).darkFilters).toBeUndefined();
+    expect(filled(60).darkFilters).toBeGreaterThan(1);
+    // The fastest of three filters to fill sets the time for all.
+    const three = [FILTERS.red, green, FILTERS.blue];
+    const all = autoExposure([1, 5, 1], hubble, ccd, three);
+    expect(all).toEqual(autoExposure([5], hubble, ccd, [green]));
+  });
+
+  it('a telescope’s own warmth fills its thermal pixels, and hides worlds colder than it can tell from its noise', () => {
+    /** K: the coldest world that is 3 times over the noise, with the well filled as far as it goes. */
+    const coldest = (id: string) => {
+      const t = telescope(id);
+      const { pixel } = cameraOf(t, thermal)!;
+      const { clear } = FILTERS;
+      const exposure = autoExposure([0], t, thermal, [clear]);
+      const noise = noiseOf(0, thermal, unwanted(t, thermal, exposure, clear));
+      return kelvinAt((3 * noise) / electrons(1, t, thermal, pixel, exposure, clear));
+    };
+    const [near, webb, large] = ['close-range-camera', 'webb-class', 'class-30m'].map(coldest);
+    // By mirrors at 100 K Titan (94 K) is seen and Neptune (59 K) isn't; by those at 45 K, both are.
+    expect(near).toBeGreaterThan(59);
+    expect(near).toBeLessThan(80);
+    expect(webb).toBeLessThan(50);
+    expect(large).toBeLessThan(50);
+    expect(ownWarmth(telescope('webb-class'), ccd)).toBe(0);
+    expect(kelvinAt(ownWarmth(telescope('close-range-camera'), thermal))).toBeGreaterThan(80);
+    // Well past the time that fills it, nothing more fits in.
+    const t = telescope('close-range-camera');
+    const lost = unwanted(t, thermal, { seconds: 3600 }, FILTERS.clear);
+    expect(lost).toBeGreaterThan(thermal.fullWell);
+    expect(roomIn(thermal, lost)).toBe(1);
+    expect(roomIn(ccd, 10)).toBe(64_990);
   });
 
   it('a 10-hour day smears by its turning', () => {

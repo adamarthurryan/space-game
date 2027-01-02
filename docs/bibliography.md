@@ -6,7 +6,7 @@ The outside sources the project has consulted, with the facts taken from each an
 
 Entry status, where it isn't plain "found": **likely** means a fitting record, but the citation in the repository is too thin to be sure it is the one meant; **not found**; **not a single source**.
 
-603 entries: 531 found, 53 likely, 2 not found, 17 not a single source; 361 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
+619 entries: 547 found, 53 likely, 2 not found, 17 not a single source; 377 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
 
 ## 0-9
 
@@ -1133,6 +1133,7 @@ Christensen, Jakosky, Kieffer et al. (2004). The Thermal Emission Imaging System
 Record: <https://doi.org/10.1023/b:spac.0000021008.16305.94>
 
 - One set of mirrors can serve for both visible light and heat, to 14.9 µm, as in THEMIS.
+- Its camera for heat has 320 × 240 pixels of 0.25 mrad, a field of 80 × 60 mrad, and takes 30 frames a second.
 
 Used in: `src/foundation/content/telescopes.ts`
 
@@ -1636,6 +1637,18 @@ Open access: <https://meetingorganizer.copernicus.org/EPSC2020/EPSC2020-464.html
 
 Used in: `planning/notes/deposit-rules.md`
 
+### ESO Aquarius
+
+European Southern Observatory. Aquarius, a new infrared CCD (image page).
+
+Open access: <https://www.eso.org/public/images/aquarius7255/>
+
+*Note:* Page opened, and the figure seen on it.
+
+- The Aquarius detector for heat, 1,024 pixels a side, can be read up to 150 times a second.
+
+Used in: `src/foundation/content/telescopes.ts`
+
 ### Esposito 1991
 
 Esposito, Brahic, Burns et al. (1991). Particle properties and processes in Uranus' rings. In Uranus (Univ. Arizona Press), 410-466.
@@ -1900,6 +1913,42 @@ Record: <https://doi.org/10.1029/rs005i002p00273>
 - Where new craters erase old ones, surfaces show 1 to 10% of the closest edge-to-edge packing, 1.54 D^-2 craters per km^2.
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/evolution/craters.ts`
+
+### Gemini GMOS
+
+Gemini Observatory. Gemini Multi-Object Spectrographs (GMOS).
+
+Open access: <https://www.gemini.edu/node/10450>
+
+*Note:* The figures were seen in a web search's extract, and the page was not opened.
+
+- GMOS takes in 5.5′, in pixels of 0.0807″.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### Gemini silver coating
+
+Gemini Observatory. Protected silver coatings of the Gemini North telescope's mirrors (document in Gemini's files).
+
+Open access: <https://www.gemini.edu/files/docman/websplash/websplash2004-23/GN_silver_coating.pdf>
+
+*Note:* Opened, and searched for this figure.
+
+- Gemini's two silver mirrors together give off some 2% of a black body's light at 10 µm.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### Gemini telescope
+
+Gemini Observatory. Gemini Telescope (archived page, 16 July 2021).
+
+Open access: <https://webarchive.gemini.edu/20210716-node--10215/>
+
+*Note:* Page opened, and these figures seen on it.
+
+- Gemini's telescopes: 8.1 m, f/16, an effective focal length of 128.12 m.
+
+Used in: `src/foundation/content/telescopes.ts`
 
 ### Gkikas 2022
 
@@ -2555,6 +2604,30 @@ Open access: <https://iopscience.iop.org/article/10.1086/309050/pdf> · Record: 
 - The critical core mass depends on the accretion rate and opacity.
 
 Used in: `planning/sprint-16c.md`
+
+### IRIS 2018
+
+Walth, G. L.; Wright, S. A.; Rundquist, N.-E. et al. (2018). The Infrared Imaging Spectrograph (IRIS) for TMT: advancing the data reduction system. arXiv:1808.07495.
+
+Open access: <https://arxiv.org/abs/1808.07495>
+
+*Note:* The paper was looked at for these figures and not read through.
+
+- The imager of IRIS, planned for the Thirty Meter Telescope, has pixels of 0.004″ over 34″.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### IRIS data rates
+
+IRIS Data Reduction System. Data rates and storage (documentation).
+
+Open access: <https://iris-drs-assembly.readthedocs.io/en/latest/data_rates.html>
+
+*Note:* Page opened. Its authors worked the figure out, and no detector was measured.
+
+- The least time in which the detectors of IRIS are read is 0.72 s.
+
+Used in: `src/foundation/content/telescopes.ts`
 
 ### Irwin 2024
 
@@ -3293,6 +3366,18 @@ Open access: <https://lco.global/observatory/telescopes/1m0/1m-spec/>
 
 Used in: `src/foundation/content/telescopes.ts`
 
+### LCO shutter tuning
+
+Las Cumbres Observatory. Shutter tuning (news).
+
+Open access: <https://lco.global/news/shutter-tuning/>
+
+*Note:* Page opened. It gives no shortest exposure: that the disc's time is one is the game's assumption.
+
+- The disc of a Sinistro camera's shutter takes some 130 ms to move.
+
+Used in: `src/foundation/content/telescopes.ts`
+
 ### LCO Sinistro
 
 Las Cumbres Observatory. Sinistro.
@@ -3770,6 +3855,18 @@ Open access: <https://www.nature.com/articles/s41559-025-02637-3.pdf> · Record:
 - Seas are dull green, iron-rich, only while life is making oxygen and iron rusts in surface water; earlier, later or ended life leaves them blue (rests on models and one modern island's waters).
 
 Used in: `docs/guides/world-rendering.md`, `planning/sprint-16d.md`, `src/model/surface/palette.ts`
+
+### Maunakea temperature 2025
+
+Tanaka, I.; Higashiyama, M.; Nakajima, M. et al. (2025). The Subaru-Asahi StarCam: Description of the system. arXiv:2508.00245.
+
+Open access: <https://arxiv.org/abs/2508.00245>
+
+*Note:* The figure was looked up in the paper, which was not read through.
+
+- The summit of Maunakea is at 1.3 °C on average.
+
+Used in: `src/foundation/content/telescopes.ts`
 
 ### Maurice 2020
 
@@ -4641,6 +4738,18 @@ Used in: `src/model/sensing/warmth.ts`
 
 ## O
 
+### Origins 2019
+
+Origins Space Telescope Study Team (2019). Origins Space Telescope Mission Concept Study Report. arXiv:1912.06213.
+
+Open access: <https://arxiv.org/abs/1912.06213>
+
+*Note:* Its section on the telescope's throughput was read. The measurement is by Keski-Kuha et al. (2012), which was not looked up.
+
+- A mirror of protected gold, as Webb's are, gives off 2% of a black body's light, up to 29 µm.
+
+Used in: `src/foundation/content/telescopes.ts`
+
 ### O'Rourke 2012
 
 O'Rourke, Korenaga (2012). Terrestrial planet evolution in the stagnant-lid regime: Size effects and the formation of self-destabilizing crust. Icarus 221, 1043-1060.
@@ -4774,6 +4883,18 @@ Used in: `src/generation/systems/evolution/processes.ts`
 
 ## P
 
+### Packham 2017
+
+Packham, C. (2017). MICHI: A Thermal-IR Instrument for the TMT. Slides, TMT Science Forum 2017.
+
+Open access: <https://conference.ipac.caltech.edu/tmtsf2017/system/media_files/binaries/33/original/TMTSF2017-Packham.pdf>
+
+*Note:* The slides were read for the detector. The field of some 30″ is from a web search's extract of the instrument's own page, which couldn't be reached; the 0.029″ is the one over the other.
+
+- MICHI, a camera for heat planned for the Thirty Meter Telescope, would take in some 30″ on a detector of 1,024 pixels a side: 0.029″ each.
+
+Used in: `src/foundation/content/telescopes.ts`
+
 ### Papineau 2010
 
 Papineau (2010). Global Biogeochemical Changes at Both Ends of the Proterozoic: Insights from Phosphorites. Astrobiology 10, 165-181.
@@ -4814,6 +4935,18 @@ Passey, Shoemaker (1982). Craters and basins on Ganymede and Callisto: Morpholog
 - Ice flowing over a whole body erases basins; Europa has none and Ganymede and Callisto far fewer than fell on them.
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/evolution/processes.ts`
+
+### PDS Cassini ISS wide-angle camera
+
+NASA Planetary Data System, Ring-Moon Systems Node. Cassini ISS wide-angle camera, instrument description.
+
+Open access: <https://pds-rings.seti.org/pds4/bundles/cassini_iss/cassini_iss_cruise/document/iss-wa-camera-description.txt>
+
+*Note:* Page opened, and these figures seen on it.
+
+- Cassini's wide-angle camera has 1,024 pixels a side of 59.749 µrad, and exposures from 5 ms to 20 min.
+
+Used in: `src/foundation/content/telescopes.ts`
 
 ### Peale 1979
 
@@ -5616,6 +5749,18 @@ Open access: <https://arxiv.org/abs/1705.05791> · Record: <https://doi.org/10.1
 
 Used in: `planning/notes/body-diversity.md`
 
+### Scott 2021
+
+Scott, N. J.; Howell, S. B.; Gnilka, C. L. et al. (2021). Twin High-Resolution, High-Speed Imagers for the Gemini Telescopes: Instrument Description and Science Verification Results. Frontiers in Astronomy and Space Sciences 8, 716560.
+
+Open access: <https://www.frontiersin.org/articles/10.3389/fspas.2021.716560/full> · Record: <https://doi.org/10.3389/fspas.2021.716560>
+
+*Note:* Page opened, and these figures seen on it.
+
+- Gemini's speckle cameras have pixels of 0.0096″ (as designed) over 6.7″. Their shortest exposure of a whole frame is 38.3 ms, and 1 ms of a small part of it.
+
+Used in: `src/foundation/content/telescopes.ts`
+
 ### Seager 2020
 
 Seager, Huang, Petkowski et al. (2020). Laboratory studies on the viability of life in H2-dominated exoplanet atmospheres. Nature Astronomy 4, 802-806.
@@ -5968,6 +6113,18 @@ Open access: <https://jwst-docs.stsci.edu/jwst-mid-infrared-instrument/miri-inst
 
 Used in: `src/foundation/content/telescopes.ts`
 
+### STScI MIRI imaging
+
+Space Telescope Science Institute. MIRI Imaging (JWST User Documentation).
+
+Open access: <https://jwst-docs.stsci.edu/jwst-mid-infrared-instrument/miri-observing-modes/miri-imaging>
+
+*Note:* Page opened, and these figures seen on it.
+
+- MIRI's imager has pixels of 0.11″ over 74 × 113″. A whole frame is read in 2.775 s, and its smallest part in 0.085 s.
+
+Used in: `src/foundation/content/telescopes.ts`
+
 ### STScI NIRCam field
 
 Space Telescope Science Institute. NIRCam Field of View (JWST User Documentation).
@@ -5977,6 +6134,30 @@ Open access: <https://jwst-docs.stsci.edu/jwst-near-infrared-camera/nircam-instr
 *Note:* Page opened, and these figures seen on it.
 
 - NIRCam takes in two fields of 2.2′ with some 44″ between them.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### STScI NIRCam subarrays
+
+Space Telescope Science Institute. NIRCam Detector Subarrays (JWST User Documentation).
+
+Open access: <https://jwst-docs.stsci.edu/jwst-near-infrared-camera/nircam-instrumentation/nircam-detector-overview/nircam-detector-subarrays>
+
+*Note:* Page opened, and these figures seen on it.
+
+- NIRCam's short wavelengths have pixels of 0.031″ (64″ over 2,048 of them). A whole frame is read in 10.737 s, and its smallest part in 0.050 s.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### STScI Roman MultiAccum
+
+Space Telescope Science Institute. Imaging MultiAccum Tables (Roman User Documentation).
+
+Open access: <https://roman-docs.stsci.edu/roman-instruments/the-wide-field-instrument/observing-with-the-wfi/wfi-multiaccum-ma-tables/imaging-multiaccum-tables>
+
+*Note:* Page opened, and the figure seen on it.
+
+- A frame of Roman's Wide Field Instrument is read in 3.16247 s.
 
 Used in: `src/foundation/content/telescopes.ts`
 
@@ -5994,14 +6175,15 @@ Used in: `src/foundation/content/telescopes.ts`
 
 ### STScI WFC3 handbook
 
-Space Telescope Science Institute. Wide Field Camera 3 Instrument Handbook, chapters 3, 5 and 6.
+Space Telescope Science Institute. Wide Field Camera 3 Instrument Handbook, chapters 2, 3, 5 and 6.
 
 Open access: <https://hst-docs.stsci.edu/wfc3ihb>
 
-*Note:* Sections 3.3, 5.4 and 6.2 opened, and the electrons, the read noise and the exposures seen there. The 69% and the 10.5 were not found in the text, which has both as charts.
+*Note:* Sections 2.2, 3.3, 5.4 and 6.2 opened, and the electrons, the read noise and the exposures seen there. The 69% and the 10.5 were not found in the text, which has both as charts.
 
 - The visible channel (UVIS): 200 to 1,000 nm, 69% of the light used at 600 nm, 63,000 to 72,000 electrons a pixel, 3.1 of read noise, some 10.5 an hour in the dark.
 - Its exposures are of 0.5 to 3,600 s (6.2).
+- Its pixels are 0.0395″ on a side (2.2).
 
 Used in: `src/foundation/content/telescopes.ts`, `src/model/sensing/ccd.ts`
 
@@ -7064,6 +7246,18 @@ Open access: <https://arxiv.org/abs/1304.2909> · Record: <https://doi.org/10.10
 - Liquid iron expands by 1.4e-5 /K and takes 850 J/(kg K) (table 1).
 
 Used in: `src/generation/systems/evolution/fieldStrength.ts`
+
+### ZWO ASI6200
+
+ZWO (2021). ASI6200 Manual, revision 1.4.
+
+Open access: <https://i.zwoastro.com/zwo-website/manuals/ASI6200_Manual_EN_v1.4.pdf>
+
+*Note:* Read for these figures.
+
+- A full-frame camera, 36 × 24 mm, with the Sony IMX455 sensor: pixels of 3.76 µm, exposures of 32 µs to 2,000 s.
+
+Used in: `src/foundation/content/telescopes.ts`
 
 ## O
 

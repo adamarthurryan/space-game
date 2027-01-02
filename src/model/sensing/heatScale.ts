@@ -91,6 +91,8 @@ export interface HeatReading extends HeatScale {
 
 /** How far over the noise of an empty pixel a count must be to be shown, in its standard deviations: the usual three. */
 export const COUNTED_FROM = 3;
+/** Up to this share of the pixels that stand out so is taken for grain: of a bell curve it is 0.13%, and this is well over it. A choice (sprint 16e's step 14b). */
+export const BY_CHANCE = 0.01;
 /** The least that the automatic scale spans, over its hottest: a tenth. So that an even world doesn't show its grain alone. A choice. */
 const LEAST_SPAN = 0.1;
 

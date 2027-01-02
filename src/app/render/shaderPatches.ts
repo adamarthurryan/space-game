@@ -1,4 +1,4 @@
-import type { Material, WebGLProgramParametersWithUniforms } from 'three';
+import { ShaderChunk, type Material, type WebGLProgramParametersWithUniforms } from 'three';
 
 /** Changes a material's own shader before it is compiled. */
 export type ShaderPatch = (shader: WebGLProgramParametersWithUniforms) => void;
@@ -32,3 +32,16 @@ export function replaceChunk(code: string, chunk: string, by: string): string {
   if (!code.includes(include)) throw new Error(`No ${include} in the shader`);
   return code.replace(include, () => by);
 }
+
+/**
+ * Lights a ball's edge by where it is. A pixel that a triangle covers only in part is lit at the pixel's middle, which may be off the triangle; at the edge
+ * of a ball, where triangles are seen nearly from the side, its normal there is far from any that the ball has, and now and then lit ground showed as a lone dot
+ * on the night's edge. `centroid` takes it where the triangle is. For the sensors view (sprint 16e's step 14b): the map hides such dots in its curve, and its pictures stay as they are.
+ */
+export const lightWithinEdges: ShaderPatch = (shader) => {
+  // With its tangents, which the slopes on a map go by.
+  const within = (chunk: 'normal_pars_vertex' | 'normal_pars_fragment') =>
+    ShaderChunk[chunk].replaceAll('varying', 'centroid varying');
+  shader.vertexShader = replaceChunk(shader.vertexShader, 'normal_pars_vertex', within('normal_pars_vertex')); // prettier-ignore
+  shader.fragmentShader = replaceChunk(shader.fragmentShader, 'normal_pars_fragment', within('normal_pars_fragment')); // prettier-ignore
+};

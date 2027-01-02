@@ -108,6 +108,8 @@ export interface SeenPoint {
   /** W/m² at the telescope in each band. */
   flux: Bands;
   star: boolean;
+  /** Its radius, pixels. */
+  disc: number;
   /** Pixels that it goes in the exposure; and, if it is smeared, where it is at evenly spread moments of it, each with an even share of its light: `hidden` ones are left out. */
   moved: number;
   trail: { of: number; at: { x: number; y: number }[] } | null;
@@ -599,7 +601,8 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
       const moved = ways?.moved[i] ?? 0;
       note(hidden ? 'hidden' : 'point', moved, trail?.of);
       if (trail ? trail.at.length === 0 : hidden) return;
-      points.push({ id, x, y, flux: this.flux(i, HERE), star: !!this.body(i).star, moved, trail });
+      const star = !!this.body(i).star;
+      points.push({ id, x, y, flux: this.flux(i, HERE), star, disc, moved, trail });
     });
 
     // The light there is to hold: the target's own when it is a star, else the lit ground's.

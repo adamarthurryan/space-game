@@ -3,6 +3,7 @@ import { createSandboxWorld, SANDBOX_PARAMS } from '../../generation/scenarios/s
 import { bodyStateIn } from '../../model/system/body';
 import { norm, scale } from '../../foundation/math/vec3';
 import {
+  chosenOf,
   inTheWay,
   limitsOf,
   openSensors,
@@ -71,7 +72,7 @@ describe('the sensors view (S16e-9 to S16e-11 in planning/sprint-16e.md)', () =>
 
   it("gives back each sensor's settings, by sensor, by telescope and by ship", () => {
     openSensors({ ship: 'ship-1', target: 'mars' });
-    S().setTelescope('class-6m');
+    S().setTelescope('class-30m');
     S().setSensor('ccd');
     S().change({
       filter: 'red',
@@ -88,16 +89,16 @@ describe('the sensors view (S16e-9 to S16e-11 in planning/sprint-16e.md)', () =>
     expect(settingsOf(S())).toEqual(set);
     S().setTelescope('refractor-100mm');
     expect(settingsOf(S())).toMatchObject({ filter: 'colour', exposure: 'auto' });
-    S().setTelescope('class-6m');
+    S().setTelescope('class-30m');
     expect(settingsOf(S())).toEqual(set);
     // Another ship takes the telescope in hand, and its own settings; coming back gives all of it.
     S().selectShip('ship-2');
-    expect(S()).toMatchObject({ telescope: 'class-6m', sensor: 'ccd' });
+    expect(S()).toMatchObject({ telescope: 'class-30m', sensor: 'ccd' });
     expect(settingsOf(S()).filter).toBe('colour');
     S().setTelescope('refractor-100mm');
     S().setSensor('eye');
     S().selectShip('ship-1');
-    expect(S()).toMatchObject({ telescope: 'class-6m', sensor: 'ccd' });
+    expect(S()).toMatchObject({ telescope: 'class-30m', sensor: 'ccd' });
     expect(settingsOf(S())).toEqual(set);
     S().selectShip('ship-2');
     expect(S()).toMatchObject({ telescope: 'refractor-100mm', sensor: 'eye' });
@@ -182,7 +183,7 @@ describe('the sensors view (S16e-9 to S16e-11 in planning/sprint-16e.md)', () =>
 
   it('keeps the sensor where the next telescope carries it, and else takes the CCD', () => {
     openSensors();
-    S().setTelescope('class-6m');
+    S().setTelescope('webb-class');
     S().setSensor('thermal');
     S().setTelescope('class-30m');
     expect(S().sensor).toBe('thermal');
@@ -190,6 +191,41 @@ describe('the sensors view (S16e-9 to S16e-11 in planning/sprint-16e.md)', () =>
     expect(S().sensor).toBe('ccd');
     S().setSensor('thermal');
     expect(S().sensor).toBe('ccd');
+  });
+
+  it('looks through what took the place of a telescope that is no more, by the sensor', () => {
+    openSensors();
+    S().setTelescope('class-6m');
+    expect(S()).toMatchObject({ telescope: 'class-8m', sensor: 'ccd' });
+    S().setTelescope('class-30m');
+    S().setSensor('thermal');
+    S().setTelescope('class-6m');
+    expect(S()).toMatchObject({ telescope: 'webb-class', sensor: 'thermal' });
+    // A state that names it, as one remembered would.
+    const old = { ...S(), telescope: 'class-6m' };
+    expect(chosenOf(old).telescope.id).toBe('webb-class');
+    expect(chosenOf({ ...old, sensor: 'ccd' }).telescope.id).toBe('class-8m');
+    expect(chosenOf({ ...old, sensor: 'eye' }).telescope.id).toBe('class-8m');
+  });
+
+  it('starts with colour where a telescope has it, and never has a filter that it lacks', () => {
+    openSensors();
+    S().setTelescope('webb-class');
+    expect(settingsOf(S()).filter).toBe('red');
+    S().change({ filter: 'colour' });
+    expect(settingsOf(S()).filter).toBe('red');
+    S().setTelescope('hubble-class');
+    expect(settingsOf(S()).filter).toBe('colour');
+  });
+
+  it('zooms out by the instrument and the window, whatever the target', () => {
+    openSensors({ ship: 'ship-1', target: 'mars' });
+    const { max } = limitsOf(S())!;
+    S().setTarget('earth');
+    expect(limitsOf(S())!.max).toBe(max);
+    S().setAspect(2);
+    expect(limitsOf(S())!.max).toBeLessThan(max);
+    S().setAspect(1);
   });
 
   it('drops the reading when another picture is looked at, and not for a setting of the same', () => {

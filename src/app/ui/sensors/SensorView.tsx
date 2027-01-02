@@ -1,4 +1,5 @@
-import type { Telescope } from '../../../foundation/content/telescopes';
+import type { Camera } from '../../../foundation/content/telescopes';
+import { cameraOf, mosaicOf } from '../../../model/sensing';
 import { SensorScene } from '../../render/sensor/SensorScene';
 import {
   inTheWay,
@@ -20,6 +21,7 @@ import {
   finestDetail,
   formatSkyAngle,
   formatSpan,
+  mosaicText,
   NO_SHIPS,
   shownScale,
   spanAt,
@@ -28,7 +30,7 @@ import styles from './SensorView.module.css';
 
 /**
  * The sensors view's picture, in the map's place (S16e-9 in planning/sprint-16e.md): what the chosen ship's telescope sees of its
- * target, now (`render/sensor/`). Over it are the caption, the telescope's real field, the maps' progress and the alarms, which the map shows
+ * target, now (`render/sensor/`). Over it are the caption, the outlines of the frames it takes, the maps' progress and the alarms, which the map shows
  * too.
  */
 export function SensorView() {
@@ -45,6 +47,9 @@ export function SensorView() {
   const { telescope, sensor } = chosenOf(state);
   const finest = finestDetail(telescope, sensor, settingsOf(state).filter);
   const drawn = limitsOf(state) !== null;
+  const camera = cameraOf(telescope, sensor);
+  const view = drawnView(state);
+  const mosaic = drawn && mosaicText(telescope, sensor, view, state.aspect);
   const scale = shownScale(state);
   const name = target === null ? '' : world.system.bodies[target]!.name;
   return (
@@ -62,14 +67,13 @@ export function SensorView() {
               {withUnits(formatSpan(spanAt(finest, sight.distance), f.distance))}
             </p>
           )}
+          {mosaic && <p data-testid="sensor-mosaic">{mosaic}</p>}
           {before !== null && <p>{world.system.bodies[before]!.name} is in the way.</p>}
           {previewing && <p>The preview is on the map. This is now.</p>}
         </div>
       )}
       {drawn && <SensorScene system={world.system} />}
-      {drawn && sensor.id !== 'eye' && (
-        <RealField telescope={telescope} field={drawnView(state).field} />
-      )}
+      {drawn && camera && <Frames camera={camera} field={view.field} aspect={state.aspect} />}
       {!drawn && (
         <div className={styles['placeholder']} data-testid="sensor-placeholder">
           {ship === null ? (
@@ -86,17 +90,29 @@ export function SensorView() {
   );
 }
 
-/** What the telescope's own camera takes in (S16e-21), where that is less than the picture shows: drawn over it, and no limit. The eye hasn't that one. */
-function RealField({ telescope, field }: { telescope: Telescope; field: number }) {
-  const { width, height } = telescope.field;
-  if (height >= field) return null;
+/** The outline of each of the camera's frames that the picture is put together from, over it; none where one takes it all in. */
+function Frames({ camera, field, aspect }: { camera: Camera; field: number; aspect: number }) {
+  const { columns, rows } = mosaicOf(camera, field, aspect);
+  if (columns * rows === 1) return null;
+  const { width, height } = camera.field;
+  const lines = [
+    ...Array.from({ length: columns + 1 }, (_, k) => `M${k} 0V${rows}`),
+    ...Array.from({ length: rows + 1 }, (_, k) => `M0 ${k}H${columns}`),
+  ].join('');
   return (
-    <div
-      className={styles['field']}
-      data-testid="sensor-field"
-      style={{ height: `${(100 * height) / field}%`, aspectRatio: width / height }}
+    <svg
+      className={styles['frames']}
+      data-testid="sensor-frames"
+      aria-hidden="true"
+      viewBox={`0 0 ${columns} ${rows}`}
+      preserveAspectRatio="none"
+      style={{
+        height: `${(100 * rows * height) / field}%`,
+        aspectRatio: (columns * width) / (rows * height),
+      }}
     >
-      <span>Real field</span>
-    </div>
+      <path d={lines} />
+      <path d={lines} />
+    </svg>
   );
 }

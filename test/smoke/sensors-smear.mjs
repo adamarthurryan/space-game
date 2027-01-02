@@ -48,7 +48,7 @@ async function theSmear(page, check) {
     ['jupiter', 1_500_000, 'ccd', 200, 35_730],
     ['earth', 120_000, 'thermal', 600, 86_164],
   ]) {
-    await lookFrom(page, id, km, 20, id, 'class-6m');
+    await lookFrom(page, id, km, 20, id, 'close-range-camera');
     await page.evaluate((sensor) => {
       const s = window.__spaceGame.sensorsStore.getState();
       s.setSensor(sensor);

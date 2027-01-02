@@ -8,6 +8,7 @@ import { create } from 'zustand';
 import {
   SENSORS,
   TELESCOPES,
+  filtersOf,
   type FilterId,
   type Sensor,
   type SensorId,
@@ -28,13 +29,12 @@ import {
   type HeatScale,
   type Histogram,
   type Stretch,
-  type TargetSize,
   type View,
 } from '../../model/sensing';
 import type { ShipId } from '../../model/sim/ship';
 import { isAlive, isAliveId } from '../../model/sim/stack';
 import { shipBodyAt, shipPointAt, type World } from '../../model/sim/world';
-import { bodyStateIn, getBody, moonReach, type BodyId } from '../../model/system/body';
+import { bodyStateIn, getBody, type BodyId } from '../../model/system/body';
 import { useView } from './useView';
 import { onWorldReplaced, useWorld } from './useWorld';
 
@@ -99,6 +99,9 @@ export interface EyeReading {
 }
 
 interface SensorsStore extends SensorsState {
+  /** How wide the picture on the screen is over its height, by the window: how far a mosaic may zoom out goes by it. */
+  aspect: number;
+  setAspect(aspect: number): void;
   reading: SensorReading | null;
   setReading(reading: SensorReading | null): void;
   eye: EyeReading | null;
@@ -140,29 +143,37 @@ const START: SensorsState = {
   last: {},
 };
 
-export const telescopeById = (id: string): Telescope =>
-  TELESCOPES.find((t) => t.id === id) ?? TELESCOPES[0]!;
+/** A telescope that is no more, and what it is now: the 6 m class took heat as the Webb class does, and light as the 8 m class (sprint 16e's step 14b). */
+const currentId = (id: string, sensor: SensorId): string =>
+  id === 'class-6m' ? (sensor === 'thermal' ? 'webb-class' : 'class-8m') : id;
+/** `sensor` matters for an old id only (`currentId`). */
+export const telescopeById = (id: string, sensor: SensorId = FIRST_SENSOR): Telescope =>
+  TELESCOPES.find((t) => t.id === currentId(id, sensor)) ?? TELESCOPES[0]!;
 /** The chosen telescope and sensor. */
-export const chosenOf = (state: SensorsState): { telescope: Telescope; sensor: Sensor } => ({
-  telescope: telescopeById(state.telescope),
-  sensor: SENSORS[state.sensor],
-});
+export const chosenOf = (state: SensorsState): { telescope: Telescope; sensor: Sensor } => {
+  const telescope = telescopeById(state.telescope, state.sensor);
+  const sensor = telescope.sensors.includes(state.sensor) ? state.sensor : FIRST_SENSOR;
+  return { telescope, sensor: SENSORS[sensor] };
+};
 
 export const settingsKey = (ship: ShipId, telescope: string, sensor: SensorId): string =>
   `${ship}/${telescope}/${sensor}`;
 
+const FIRST_FILTERS: readonly FilterId[] = ['colour', 'clear', 'red'];
 /** What a sensor on no ship yet used is set to. */
-const defaults = (sensor: SensorId): SensorSettings => ({
-  filter: sensor === 'ccd' ? 'colour' : 'clear',
+const defaults = (telescope: Telescope, sensor: Sensor): SensorSettings => ({
+  // Colour where there is, and else the light there is most of.
+  filter: FIRST_FILTERS.find((f) => filtersOf(telescope, sensor).includes(f))!,
   exposure: 'auto',
   stretch: 'auto',
   balance: 'star',
   scale: 'auto',
 });
 
-/** How a body looks from a ship now: its distance, km, and its size on the sky, with its moons'. */
-export interface Sight extends TargetSize {
+/** How a body looks from a ship now: its distance, km, and its size on the sky, rad. */
+export interface Sight {
   distance: number;
+  angularDiameter: number;
 }
 
 /** A body seen from a ship now; null if the ship is nowhere, destroyed or past its path's end. */
@@ -174,14 +185,8 @@ export function sightOf(world: World, shipId: ShipId, target: BodyId): Sight | n
   const body = bodyStateIn(world.system, target, ship.parentId, t).r;
   const { r } = ship.state;
   const distance = Math.hypot(body.x - r.x, body.y - r.y, body.z - r.z);
-  const { radius, star } = getBody(world.system, target);
-  // A star's planets aren't its moons: its widest view goes by its own size.
-  const reach = star ? 0 : moonReach(world.system, target);
-  return {
-    distance,
-    angularDiameter: 2 * Math.asin(Math.min(1, radius / distance)),
-    moons: reach > 0 ? Math.atan2(reach, distance) : null,
-  };
+  const { radius } = getBody(world.system, target);
+  return { distance, angularDiameter: 2 * Math.asin(Math.min(1, radius / distance)) };
 }
 
 /**
@@ -224,13 +229,13 @@ export function targetOf(state: SensorsState): BodyId | null {
   );
 }
 
-/** How far the chosen sensor may zoom on the target now; null without a ship. */
+/** How far the chosen sensor may zoom; null without a ship to look from. */
 export function limitsOf(state: SensorsState): FieldLimits | null {
   const { world } = useWorld.getState();
   const target = targetOf(state);
-  const sight = target === null ? null : sightOf(world, state.ship!, target);
+  if (target === null || sightOf(world, state.ship!, target) === null) return null;
   const { telescope, sensor } = chosenOf(state);
-  return sight && fieldLimits(telescope, sensor, sight);
+  return fieldLimits(telescope, sensor, useSensors.getState().aspect);
 }
 
 /** The target over 60% of the picture, in the middle (S16e-20): each telescope shows that as nearly as it can. */
@@ -240,9 +245,15 @@ function freshView(state: SensorsState, target: BodyId): View {
 }
 
 /** The settings of the chosen sensor on the selected ship: its defaults if it has none yet. May make a new object, so don't use it as a zustand selector. */
-export const settingsOf = (state: SensorsState): SensorSettings =>
-  state.settings[settingsKey(state.ship ?? '', state.telescope, state.sensor)] ??
-  defaults(state.sensor);
+export function settingsOf(state: SensorsState): SensorSettings {
+  const held = state.settings[settingsKey(state.ship ?? '', state.telescope, state.sensor)];
+  const { telescope, sensor } = chosenOf(state);
+  const first = defaults(telescope, sensor);
+  if (!held) return first;
+  return filtersOf(telescope, sensor).includes(held.filter)
+    ? held
+    : { ...held, filter: first.filter };
+}
 
 /** The selected ship's view as it was chosen: a fresh one of a target it wasn't framed for. Makes a new object then, as `settingsOf` does. */
 export function viewOf(state: SensorsState): ShipView {
@@ -307,6 +318,8 @@ export const useSensors = create<SensorsStore>()((set) => {
     set((s) => ({ ...f(s), gliding: null, reading: null, eye: null }));
   return {
     ...START,
+    aspect: 1,
+    setAspect: (aspect) => set({ aspect }),
     reading: null,
     setReading: (reading) => set({ reading }),
     eye: null,
@@ -317,12 +330,15 @@ export const useSensors = create<SensorsStore>()((set) => {
     setTarget: (id) => look((s) => withTarget(s, id)),
     setTelescope: (id) =>
       look((s) => {
-        const sensor = telescopeById(id).sensors.includes(s.sensor) ? s.sensor : FIRST_SENSOR;
-        return written({ ...s, telescope: id, sensor });
+        const telescope = telescopeById(id, s.sensor);
+        const sensor = telescope.sensors.includes(s.sensor) ? s.sensor : FIRST_SENSOR;
+        return written({ ...s, telescope: telescope.id, sensor });
       }),
     setSensor: (sensor) =>
       look((s) =>
-        telescopeById(s.telescope).sensors.includes(sensor) ? written({ ...s, sensor }) : s,
+        telescopeById(s.telescope, s.sensor).sensors.includes(sensor)
+          ? written({ ...s, sensor })
+          : s,
       ),
     // Another filter's picture is another reading, and of other bands.
     change: (settings) =>

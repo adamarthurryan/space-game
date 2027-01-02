@@ -1,6 +1,12 @@
 import { useRef } from 'react';
-import { FILTERS, SENSORS, TELESCOPES } from '../../../foundation/content/telescopes';
-import { zoomBy, type HeatReading, type HeatScale, type Stretch } from '../../../model/sensing';
+import { FILTERS, filtersOf, SENSORS, TELESCOPES } from '../../../foundation/content/telescopes';
+import {
+  cameraOf,
+  zoomBy,
+  type HeatReading,
+  type HeatScale,
+  type Stretch,
+} from '../../../model/sensing';
 import {
   chosenOf,
   limitsOf,
@@ -27,6 +33,7 @@ import {
   BALANCES,
   bandText,
   CURVES,
+  darkFiltersText,
   exposureRefusal,
   eyepieceRows,
   eyeRows,
@@ -51,6 +58,7 @@ import {
   SENSOR_HINT,
   sensorRefusal,
   spanAt,
+  stepDarkFilters,
   stepExposure,
   stretchRefusal,
   telescopeFacts,
@@ -114,6 +122,8 @@ function Controls({ ship }: { ship: string }) {
   const { exposure, stretch } = settings;
   const counts = sensor.id !== 'eye';
   const thermal = sensor.id === 'thermal';
+  const shortest = cameraOf(telescope, sensor)?.shortest ?? 0;
+  const filters = filtersOf(telescope, sensor);
   // A field starts afresh, its half-typed text gone, when it comes to stand for another sensor's setting.
   const key = `${ship}/${telescope.id}/${sensor.id}/${target}`;
 
@@ -133,9 +143,10 @@ function Controls({ ship }: { ship: string }) {
       </button>
     );
   };
-  const setSeconds = (seconds: number) => change({ exposure: { seconds } });
+  const setSeconds = (seconds: number) =>
+    exposure !== 'auto' && change({ exposure: { ...exposure, seconds } });
   const exposureButton = (longer: boolean, seconds: number) => {
-    const next = stepExposure(seconds, longer);
+    const next = stepExposure(seconds, longer, shortest);
     const label = longer ? 'Longer' : 'Shorter';
     const end = longer ? next <= seconds : next >= seconds;
     return (
@@ -147,6 +158,21 @@ function Controls({ ship }: { ship: string }) {
         onClick={() => setSeconds(next)}
       >
         {longer ? '+' : '−'}
+      </button>
+    );
+  };
+  const darkButton = (more: boolean) => {
+    const next = exposure === 'auto' ? null : stepDarkFilters(exposure, more);
+    const label = more ? 'One dark filter more' : 'One dark filter fewer';
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        disabled={next === null}
+        onClick={() => next && change({ exposure: next })}
+      >
+        {more ? '+' : '−'}
       </button>
     );
   };
@@ -191,14 +217,14 @@ function Controls({ ship }: { ship: string }) {
           }))}
         />
         <p className={styles['hint']}>{SENSOR_HINT[sensor.id]}</p>
-        {sensor.filters.length > 1 && (
+        {sensor.id === 'ccd' && (
           <>
             <h5 className={styles['label']}>Filter</h5>
             <Choice
               label="Filter"
               value={settings.filter}
               onChange={(filter) => change({ filter })}
-              options={sensor.filters.map((id) => ({
+              options={filters.map((id) => ({
                 id,
                 label: FILTERS[id].name,
                 title: filterHint(sensor, id),
@@ -264,7 +290,11 @@ function Controls({ ship }: { ship: string }) {
             onChange={(id) =>
               change({
                 exposure:
-                  id === 'auto' ? 'auto' : (reading?.exposure ?? { seconds: FIRST_EXPOSURE }),
+                  id === 'auto'
+                    ? 'auto'
+                    : (reading?.exposure ?? {
+                        seconds: Math.max(FIRST_EXPOSURE, shortest),
+                      }),
               })
             }
           />
@@ -286,14 +316,24 @@ function Controls({ ship }: { ship: string }) {
                 invalidText="A time: 250 µs, 1/50 s, 2 min 30 s"
                 nudge={{ step: exposure.seconds * 0.1 }}
                 onCommit={(seconds) => {
-                  const refusal = exposureRefusal(seconds);
-                  if (!refusal) setSeconds(seconds);
+                  const refusal = exposureRefusal(seconds, shortest);
+                  if (!refusal) setSeconds(Math.max(seconds, shortest));
                   return refusal;
                 }}
               />
               {exposureButton(true, exposure.seconds)}
             </div>
           )}
+          <h5 className={styles['label']}>Dark filters</h5>
+          <div className={styles['stepped']}>
+            {exposure !== 'auto' && darkButton(false)}
+            <p className={styles['hint']}>
+              {darkFiltersText(
+                exposure === 'auto' ? (reading?.exposure ?? { seconds: 0 }) : exposure,
+              )}
+            </p>
+            {exposure !== 'auto' && darkButton(true)}
+          </div>
         </Section>
       )}
 

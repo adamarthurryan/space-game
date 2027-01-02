@@ -1,4 +1,4 @@
-// What the parts of the sensors view's smoke check share (sprint 16e): `sensors-shell.mjs`, `-picture`, `-points`, `-eye`, `-heat`, `-smear` and `-edge`. Each
+// What the parts of the sensors view's smoke check share (sprint 16e): `sensors-shell.mjs`, `-picture`, `-points`, `-eye`, `-heat`, `-smear`, `-edge` and `-pixels`. Each
 // opens a page and a scene of its own, so a change is checked by the parts that it touches, and the whole suite runs them side by side.
 // `node test/smoke/run.mjs sensors` runs them all, and `node test/smoke/run.mjs sensors-heat` one.
 
@@ -85,11 +85,11 @@ export async function drawn(page) {
   });
   return sensors(page);
 }
-/** …with an exposure set, or `'auto'`. */
-export async function expose(page, seconds) {
+/** …with an exposure set, by its time and its dark filters. */
+export async function expose(page, seconds, darkFilters = 0) {
   await page.evaluate(
     (exposure) => window.__spaceGame.sensorsStore.getState().change({ exposure }),
-    seconds === 'auto' ? seconds : { seconds },
+    { seconds, darkFilters },
   );
   return drawn(page);
 }

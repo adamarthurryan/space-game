@@ -4,7 +4,7 @@
  * (`test/smoke/shaders.mjs` compares them).
  *
  * scene (`SensorBodies`) → `optics` across, then down, the halo added (`halo.ts`, by `shrink`, `spread` and `enlarge`) and then points
- * (`pointSource.ts`) → `counts` → `shown`; and two small copies to be read back, `brightest` and `sample`.
+ * (`pointSource.ts`) → `bin`, across and down, where a real pixel is wider than the picture's → `counts` → `shown`; and two small copies to be read back, `brightest` and `sample`.
  *
  * The eye's (`eyePicture.ts`) start from the same picture: `enter`, its glare by the halo's passes, `optics` for its blur in the dark, `pool` to be read
  * back, and `seen` in place of `counts` and `shown`. The thermal sensor's picture is counted as the CCD's is, and then shown by `heat`.
@@ -59,14 +59,14 @@ vec3 grain( const in uvec2 at, const in uint seed ) {
 `;
 
 /**
- * `electrons` and `noiseOf`, of `model/sensing/ccd.ts`, and the full well: what a pixel counts of an amount of light, over a full well. `each` is how
- * many electrons one unit of light comes to, and `rest` the noise there is without any, squared.
+ * `electrons` and `noiseOf`, of `model/sensing/ccd.ts`, and the full well: what a real pixel counts of an amount of light, or the mean of `many`. `each` is how
+ * many electrons one unit of light comes to, `rest` the noise there is without any, squared, and `room` what the pixel can hold (`roomIn`).
  */
 export const COUNT = /* glsl */ `
-vec3 counted( const in vec3 light, const in vec3 each, const in float rest, const in float well, const in vec3 chance ) {
+vec3 counted( const in vec3 light, const in vec3 each, const in float rest, const in float many, const in float room, const in vec3 chance ) {
   vec3 n = light * each;
-  n += chance * sqrt( max( n, 0.0 ) + rest );
-  return min( n, well ) / well;
+  n += chance * sqrt( ( max( n, 0.0 ) + rest ) / many );
+  return min( n, room );
 }
 `;
 
@@ -294,17 +294,48 @@ void main() {
   outColor = vec4( min( uShare * sum, uMost ), 1.0 );
 }`,
 
-  /** Light to electrons, with their grain, up to a full well: as a share of that, as more than 65,504 is past a float16. */
+  /**
+   * One way of a mean over each real pixel, `uWide` of the picture's wide, where that is more than one: the sensor sees nothing finer. One of them has its
+   * middle in the picture's. A pixel at its edge counts by the share of it that is within.
+   */
+  bin: /* glsl */ `${HEAD}
+uniform float uWide;
+uniform ivec2 uWay;
+void main() {
+  ivec2 at = ivec2( gl_FragCoord.xy );
+  ivec2 size = textureSize( uFrom, 0 );
+  float middle = 0.5 * float( size.x * uWay.x + size.y * uWay.y );
+  float here = float( at.x * uWay.x + at.y * uWay.y ) + 0.5 - middle;
+  float from = ( floor( here / uWide + 0.5 ) - 0.5 ) * uWide + middle;
+  float to = from + uWide;
+  vec3 sum = vec3( 0.0 );
+  for ( int k = int( floor( from ) ); float( k ) < to; k ++ ) {
+    float share = min( to, float( k + 1 ) ) - max( from, float( k ) );
+    ivec2 place = at * ( 1 - uWay ) + k * uWay;
+    sum += share * min( texelFetch( uFrom, clamp( place, ivec2( 0 ), size - 1 ), 0 ).rgb, 65504.0 );
+  }
+  outColor = vec4( sum / uWide, 1.0 );
+}`,
+
+  /**
+   * Light to electrons, with their grain, up to a full well: as a share of that, as more than 65,504 is past a float16. A real pixel wider than the
+   * picture's (`uWide`, as for `bin`) has one grain all over.
+   */
   counts: /* glsl */ `${HEAD}
 uniform vec3 uEach;
 uniform float uRest;
+uniform float uMany;
+uniform float uRoom;
 uniform float uWell;
+uniform float uWide;
 uniform uint uSeed;
 ${GRAIN}${COUNT}
 void main() {
   // A float16 that was added to can have gone over what it holds.
   vec3 light = min( texelFetch( uFrom, ivec2( gl_FragCoord.xy ), 0 ).rgb, 65504.0 );
-  outColor = vec4( counted( light, uEach, uRest, uWell, grain( uvec2( gl_FragCoord.xy ), uSeed ) ), 1.0 );
+  vec2 middle = 0.5 * vec2( textureSize( uFrom, 0 ) );
+  uvec2 at = uWide > 1.0 ? uvec2( floor( ( gl_FragCoord.xy - middle ) / uWide + 0.5 ) + 4096.0 ) : uvec2( gl_FragCoord.xy );
+  outColor = vec4( counted( light, uEach, uRest, uMany, uRoom, grain( at, uSeed ) ) / uWell, 1.0 );
 }`,
 
   /** Counts to what the screen shows: one channel in grey, or three in colour, each times its balance. */
@@ -441,9 +472,16 @@ const UNIFORMS: Record<PassName, () => Record<string, IUniform>> = {
     uShare: { value: new Vector3(1, 1, 1) },
     uMost: { value: FULL },
   }),
+  bin: () => ({
+    uWide: { value: 1 },
+    uWay: { value: [1, 0] },
+  }),
   counts: () => ({
     uEach: { value: new Vector3() },
     uRest: { value: 0 },
+    uMany: { value: 1 },
+    uRoom: { value: 1 },
+    uWide: { value: 1 },
     uWell: { value: 1 },
     uSeed: { value: 0 },
   }),

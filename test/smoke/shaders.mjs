@@ -413,13 +413,15 @@ const TWINS = [
   },
   {
     name: 'sensors: what a pixel counts',
-    // Light in the picture's units, the exposure and the chance.
+    // Light in the picture's units, the exposure, the chance, and how many real pixels it is the mean of.
     cases: [0, 0.01, 30, 4096].flatMap((light) =>
-      [1e-3, 1, 3600].flatMap((seconds) => [-2, 0, 1.5].map((chance) => [light, seconds, chance])),
+      [1e-3, 1, 3600].flatMap((seconds) =>
+        [-2, 0, 1.5].flatMap((chance) => [1, 37.5].map((many) => [light, seconds, chance, many])),
+      ),
     ),
     async setup() {
       const { COUNT } = await import('/src/app/render/sensor/sensorPasses.ts');
-      const { electrons, noiseOf } = await import('/src/model/sensing/index.ts');
+      const { electrons, noiseOf, roomIn, unwanted } = await import('/src/model/sensing/index.ts');
       const { FILTERS, SENSORS, TELESCOPES } =
         await import('/src/foundation/content/telescopes.ts');
       const [telescope, sensor] = [TELESCOPES[4], SENSORS.ccd];
@@ -429,11 +431,12 @@ const TWINS = [
       const f = (x) => x.toExponential(9);
       return {
         code: COUNT,
-        main: `gl_FragColor = vec4( counted( vec3( a.x ), vec3( a.y * ${f(each(1))} ), ${f(sensor.readNoise ** 2)} + a.y * ${f(sensor.dark)}, ${f(sensor.fullWell)}, vec3( a.z ) ).r, 0.0, 0.0, 0.0 );`,
-        twin: ([light, seconds, chance]) => {
+        main: `gl_FragColor = vec4( counted( vec3( a.x ), vec3( a.y * ${f(each(1))} ), ${f(sensor.readNoise ** 2)} + a.y * ${f(sensor.dark)}, a.w, ${f(sensor.fullWell)} - a.y * ${f(sensor.dark)}, vec3( a.z ) ).r / ${f(sensor.fullWell)}, 0.0, 0.0, 0.0 );`,
+        twin: ([light, seconds, chance, many]) => {
           const n = light * each(seconds);
-          const all = n + chance * noiseOf(n, sensor, { seconds });
-          return [Math.min(sensor.fullWell, all) / sensor.fullWell];
+          const lost = unwanted(telescope, sensor, { seconds }, FILTERS.green);
+          const all = n + chance * noiseOf(n, sensor, lost, many);
+          return [Math.min(roomIn(sensor, lost), all) / sensor.fullWell];
         },
       };
     },
@@ -591,10 +594,12 @@ const openLab = (page) =>
        * three.js's own shader before main; `inMain` is what they make of the chunks that lie inside it, by name.
        */
       patched(material, code) {
-        const chunks = ['map_fragment', 'lights_fragment_end'];
+        // The last is only for those that look for it (`lightWithinEdges`).
+        const chunks = ['map_fragment', 'lights_fragment_end', 'normal_pars_fragment'];
         const mark = '// --- in main ---';
         const shader = {
           uniforms: {},
+          vertexShader: '#include <normal_pars_vertex>',
           fragmentShader: [code, ...chunks.map((c) => `#include <${c}>`)].join(`\n${mark}\n`),
         };
         material.onBeforeCompile(shader, renderer);

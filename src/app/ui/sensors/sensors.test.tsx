@@ -225,12 +225,12 @@ describe('the panel', () => {
 
   it('chooses a telescope and its sensor, others greyed with the reason', () => {
     open();
-    expect(within(group('Telescope')).getAllByRole('radio')).toHaveLength(8);
+    expect(within(group('Telescope')).getAllByRole('radio')).toHaveLength(9);
     const thermal = () =>
       within(group('Sensor')).getByRole('radio', { name: 'Thermal' }) as HTMLButtonElement;
     expect(thermal().disabled).toBe(true);
     expect(thermal().title).toContain('optics under 120 K');
-    pick('Telescope', /^6 m class/);
+    pick('Telescope', /^Webb class/);
     expect(thermal().disabled).toBe(false);
     fireEvent.click(thermal());
     expect(S().sensor).toBe('thermal');
@@ -263,17 +263,32 @@ describe('the panel', () => {
     expect(settingsOf(S()).balance).toBe('counted');
   });
 
-  it('sets a time from microseconds to an hour', async () => {
+  it('sets a time from the camera’s shortest to an hour, and dark filters', async () => {
     const user = userEvent.setup();
     open();
+    // The Hubble class's shortest, which is longer than what one starts from without a picture.
+    pick('Integration', 'Set');
+    expect(settingsOf(S()).exposure).toEqual({ seconds: 0.5 });
+    act(() => S().setTelescope('refractor-100mm'));
     pick('Integration', 'Set');
     expect(settingsOf(S()).exposure).toEqual({ seconds: 0.01 });
+    const dark = (more: string) =>
+      within(panel()).getByRole('button', { name: `One dark filter ${more}` });
+    expect((dark('fewer') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(dark('more'));
+    fireEvent.click(dark('more'));
+    expect(settingsOf(S()).exposure).toEqual({ seconds: 0.01, darkFilters: 2 });
+    expect(panel().textContent).toContain('2, which pass 1/100 of the light');
     const field = () => within(panel()).getByLabelText('Time') as HTMLInputElement;
     await user.clear(field());
     await user.type(field(), '250 us{Enter}');
     expect(field().value).toBe('250 µs');
     fireEvent.click(within(panel()).getByRole('button', { name: 'Longer' }));
     expect(field().value).toBe('500 µs');
+    expect(settingsOf(S()).exposure).toMatchObject({ darkFilters: 2 });
+    await user.clear(field());
+    await user.type(field(), '1 us{Enter}');
+    expect(within(panel()).getByRole('alert').textContent).toContain('At least 32.0 µs');
     await user.clear(field());
     await user.type(field(), '2 h{Enter}');
     expect(within(panel()).getByRole('alert').textContent).toBe('At most 1 h 00 min');
@@ -292,12 +307,13 @@ describe('the panel', () => {
     const h = histogramOf([0, 100, 32_500], 65_000);
     act(() =>
       S().setReading({
-        exposure: { seconds: 5.2e-6 },
+        exposure: { seconds: 0.52, darkFilters: 3 },
         stretch: { black: 3, white: 32_500, curve: 'linear' },
         histograms: [h, h, h],
       }),
     );
-    expect(panel().textContent).toContain('5.20 µs');
+    expect(panel().textContent).toContain('520 ms, for the brightest part');
+    expect(panel().textContent).toContain('3, which pass 1/1000 of the light');
     expect(within(panel()).getAllByRole('img', { name: /^Histogram/ })).toHaveLength(3);
     expect(
       within(panel()).getByRole('img', {
@@ -308,7 +324,7 @@ describe('the panel', () => {
     pick('Stretch', 'Set');
     pick('Curve', 'Log');
     expect(settingsOf(S())).toMatchObject({
-      exposure: { seconds: 5.2e-6 },
+      exposure: { seconds: 0.52, darkFilters: 3 },
       stretch: { black: 3, white: 32_500, curve: 'log' },
     });
   });
@@ -353,7 +369,7 @@ describe('the picture (sprint 16e)', () => {
     act(() => S().setSensor('eye'));
     expect(screen.getByTestId('picture-stub')).toBeTruthy();
     act(() => {
-      S().setTelescope('class-6m');
+      S().setTelescope('webb-class');
       S().setSensor('thermal');
     });
     expect(screen.getByTestId('picture-stub')).toBeTruthy();
@@ -366,7 +382,7 @@ describe('the picture (sprint 16e)', () => {
     act(() => void key('s'));
     expect(screen.queryByTestId('heat-legend')).toBeNull();
     act(() => {
-      S().setTelescope('class-6m');
+      S().setTelescope('webb-class');
       S().setSensor('thermal');
     });
     // None until there is a picture to go by.
@@ -397,21 +413,28 @@ describe('the picture (sprint 16e)', () => {
     expect(panel().textContent).toContain('The coldest has to be under the hottest');
   });
 
-  it("outlines the telescope's real field where the picture shows more", () => {
+  it('outlines each frame that the picture is put together from, and says how many there are', () => {
     render(<AppShell />);
     act(() => void key('s'));
+    const { field } = TELESCOPES.find((t) => t.id === 'hubble-class')!.cameras.ccd;
+    const show = (frames: number) =>
+      act(() => S().setView({ field: frames * field.height, offset: [0, 0] }));
     act(() => {
       S().setTarget('moon');
       S().setTelescope('hubble-class');
-      S().setView({ field: 0.01, offset: [0, 0] });
     });
-    const share = (100 * TELESCOPES.find((t) => t.id === 'hubble-class')!.field.height) / 0.01;
-    expect(parseFloat(screen.getByTestId('sensor-field').style.height)).toBeCloseTo(share, 3);
-    // It is the camera's, and no eye's.
+    show(4);
+    const frames = () => screen.getByTestId('sensor-frames');
+    // Five of them cover the height of four.
+    expect(frames().getAttribute('viewBox')).toBe('0 0 5 5');
+    expect(parseFloat(frames().style.height)).toBeCloseTo(125, 3);
+    expect(screen.getByTestId('sensor-mosaic').textContent).toContain('5 × 5 = 25 frames');
+    // They are the camera's, and no eye's.
     act(() => S().setSensor('eye'));
-    expect(screen.queryByTestId('sensor-field')).toBeNull();
+    expect(screen.queryByTestId('sensor-frames')).toBeNull();
     act(() => S().setSensor('ccd'));
-    act(() => S().setView({ field: 1e-6, offset: [0, 0] }));
-    expect(screen.queryByTestId('sensor-field')).toBeNull();
+    show(0.9);
+    expect(screen.queryByTestId('sensor-frames')).toBeNull();
+    expect(screen.queryByTestId('sensor-mosaic')).toBeNull();
   });
 });

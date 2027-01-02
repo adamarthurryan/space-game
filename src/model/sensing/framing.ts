@@ -1,7 +1,12 @@
 /** What a picture takes in: its width on the sky, its offset from the target, and how far it may zoom (S16e-20). */
 
 import { addScaled, dot, norm, type Vec3 } from '../../foundation/math/vec3';
-import { FILTERS, type Sensor, type Telescope } from '../../foundation/content/telescopes';
+import {
+  FILTERS,
+  type Camera,
+  type Sensor,
+  type Telescope,
+} from '../../foundation/content/telescopes';
 import { PUPIL } from './eye';
 import { SENSOR_GRID, sharpness, wavelengthOf } from './optics';
 
@@ -11,10 +16,8 @@ export const FINEST_PX = 8;
 const DEG = Math.PI / 180;
 /** The share of the picture's height that a new target fills. */
 const FILLED = 0.6;
-/** How many times the target's width the widest view takes in, if it has no moons farther out. */
-const TARGETS_WIDE = 10;
-/** Half the widest view over the distance to the outermost moon: the map's own framing (`camera/framing.ts`, 3 × tan 25°). */
-const MOON_ROOM = 1.4;
+/** The most frames a picture is put together from (the user's, at look 2 of sprint 16e). */
+export const MOST_FRAMES = 200;
 /** rad: the widest view of all, for a world close by. A choice: a flat picture stretches its edges by a third at this width. */
 const WIDEST = 60 * DEG;
 /** One step of the wheel: a choice, and a small one (look 2 of sprint 16e). */
@@ -42,14 +45,6 @@ export interface FieldLimits {
   max: number;
 }
 
-/** How large a target and what goes with it look from the viewer. */
-export interface TargetSize {
-  /** rad. */
-  angularDiameter: number;
-  /** rad, from the target's centre out to its outermost major moon; null without one. */
-  moons: number | null;
-}
-
 /**
  * The field a new target is framed by: the target over 60% of the picture's height. Put it within `fieldLimits`
  * (`zoomBy` by no steps), as a target too far to show a disc asks for a field narrower than any.
@@ -57,25 +52,46 @@ export interface TargetSize {
 export const defaultField = (angularDiameter: number): number =>
   Math.min(WIDEST, angularDiameter / FILLED);
 
+/** A mosaic: a grid of frames side by side, the middle one in the middle of the view. */
+export interface Mosaic {
+  columns: number;
+  rows: number;
+}
+/** An odd number of frames, as one is in the middle, that covers a length of so many. A rounding's difference needs no more. */
+const odd = (frames: number): number => 2 * Math.ceil((frames - 1) / 2 - 1e-9) + 1;
+/** The frames that a view needs, whose width is `aspect` times its height. */
+export const mosaicOf = ({ field }: Camera, height: number, aspect: number): Mosaic => ({
+  columns: Math.max(1, odd((height * aspect) / field.width)),
+  rows: Math.max(1, odd(height / field.height)),
+});
+/** rad: how high a view can be that `MOST_FRAMES` cover. */
+function widestMosaic({ field }: Camera, aspect: number): number {
+  let widest = 0;
+  for (let rows = 1; rows <= MOST_FRAMES; rows += 2) {
+    const most = Math.floor(MOST_FRAMES / rows);
+    const columns = most % 2 === 1 ? most : most - 1;
+    widest = Math.max(widest, Math.min(rows * field.height, (columns * field.width) / aspect));
+  }
+  return widest;
+}
+
+/** The camera of a sensor on a telescope; null for the eye. */
+export const cameraOf = (telescope: Telescope, sensor: Sensor): Camera | null =>
+  sensor.id === 'eye' ? null : (telescope.cameras[sensor.id] ?? null);
+
 /**
- * In to `FINEST_PX`; out to the target's moons or ten times its width, whichever is farther, and at least to
- * where the finest detail is one pixel, so that a mere point can be zoomed too. But for the eye no wider than its pupil allows
- * (`PUPIL`). By the middle of visible light, or of the thermal sensor's own band, whatever the filter.
+ * In to where the finest detail is `FINEST_PX` wide, or a real pixel if that is coarser; out to as many frames as `MOST_FRAMES`, for a picture
+ * `aspect` times as wide as it is high, and by eye as wide as the pupil allows (`PUPIL`). By the instrument alone, whatever it looks at. The detail is by the
+ * middle of visible light, or of the thermal sensor's own band, whatever the filter.
  */
-export function fieldLimits(
-  { aperture }: Telescope,
-  sensor: Sensor,
-  { angularDiameter, moons }: TargetSize,
-): FieldLimits {
-  const perPixel = sharpness(aperture, wavelengthOf(sensor, FILTERS.clear));
-  const min = (perPixel * SENSOR_GRID) / FINEST_PX;
-  const wanted = Math.max(
-    TARGETS_WIDE * angularDiameter,
-    2 * MOON_ROOM * (moons ?? 0),
-    FINEST_PX * min,
-  );
-  const allowed = sensor.id === 'eye' ? (APPARENT_FIELD * PUPIL) / aperture : WIDEST;
-  const max = Math.min(wanted, allowed, WIDEST);
+export function fieldLimits(telescope: Telescope, sensor: Sensor, aspect: number): FieldLimits {
+  const camera = cameraOf(telescope, sensor);
+  const finest = sharpness(telescope.aperture, wavelengthOf(sensor, FILTERS.clear));
+  const min = (Math.max(finest, camera?.pixel ?? 0) * SENSOR_GRID) / FINEST_PX;
+  const allowed = camera
+    ? widestMosaic(camera, aspect)
+    : (APPARENT_FIELD * PUPIL) / telescope.aperture;
+  const max = Math.min(allowed, WIDEST);
   return { min: Math.min(min, max), max };
 }
 

@@ -5,7 +5,7 @@ import { smoke } from './lib.mjs';
 import { drawn, lookFrom, narrow, openMap } from './sensorsLib.mjs';
 
 /**
- * A generated world with four times the Earth's air, from 12 radii off and 25° round from under its star: along its edge towards the night, near its poles, the haze
+ * A generated world with four times the Earth's air, from 33 radii off and 25° round from under its star: along its edge towards the night, near its poles, the haze
  * over the disc and the air beside it fade out together (step 14a). Before, the disc went black and a bright ring stood beside it.
  */
 async function theNightEdge(page, check) {
@@ -25,7 +25,7 @@ async function theNightEdge(page, check) {
     (id) => window.__spaceGame.world.getState().world.system.bodies[id].radius,
     id,
   );
-  await lookFrom(page, id, 12 * radius, 25, id, 'hubble-class');
+  await lookFrom(page, id, 33 * radius, 25, id, 'reflector-400mm');
   // In its own map, with its clouds.
   const s = await drawn(page);
   const { x, y, disc } = s.picture.seen.find((b) => b.id === id);
@@ -60,6 +60,40 @@ async function theNightEdge(page, check) {
     );
   }
   check(edges[2][10] > 0.05 && edges[2][40] < 0.005, '11. from lit ground to black sky');
+
+  // Close up, by the scene's own light: no lone lit dots on the dark edge, where triangles are seen from the side (step 14b; `lightWithinEdges`).
+  await lookFrom(page, id, 12 * radius, 25, id, 'refractor-100mm');
+  await page.evaluate(() => {
+    const across = Math.asin(1 / 12);
+    window.__spaceGame.sensorsStore
+      .getState()
+      .setView({ field: 0.4 * across, offset: [0.95 * across, 0] });
+  });
+  await drawn(page);
+  const dots = await page.evaluate(() => {
+    const g = window.__spaceGame;
+    const { seen, width } = g.sensors().picture;
+    const { x, y, disc } = seen.find((b) => b.as === 'disc');
+    const places = [];
+    for (let j = 2; j < 1022; j++)
+      for (let i = 2; i < width - 2; i++) {
+        const off = Math.hypot(i + 0.5 - x, j + 0.5 - y) / disc;
+        if (off > 0.99 && off < 1.01) places.push([i, j]);
+      }
+    const light = g.sensors(places).pixels.map((p) => p.scene[1]);
+    let lone = 0;
+    for (let k = 2; k < light.length - 2; k++)
+      if (
+        places[k - 2][1] === places[k + 2][1] &&
+        light[k] > 3 * Math.max(light[k - 2], light[k + 2]) + 2e-4
+      )
+        lone++;
+    return { looked: light.length, lone };
+  });
+  check(
+    dots.looked > 20_000 && dots.lone === 0,
+    `11. and no lone lit dots on its dark edge (${dots.lone} of ${dots.looked} pixels)`,
+  );
 }
 
 await smoke('Sensors: the night edge', async (page, check) => {

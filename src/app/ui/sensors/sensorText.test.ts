@@ -6,6 +6,7 @@ import {
   BALANCES,
   CURVES,
   bandText,
+  darkFiltersText,
   exposureRefusal,
   firstScale,
   eyepieceRows,
@@ -29,9 +30,10 @@ import {
   scaleTicks,
   SENSOR_HINT,
   sensorRefusal,
-  SHORTEST,
+  stepDarkFilters,
   stepExposure,
   stretchRefusal,
+  mosaicText,
   telescopeFacts,
   zoomRefusal,
 } from './sensorText';
@@ -54,7 +56,7 @@ describe('integration times (S16e-18)', () => {
   });
 
   it('reads back what it shows, within its rounding, over the whole range', () => {
-    for (let s = SHORTEST; s < 3600; s *= 1.37) {
+    for (let s = 1e-13; s < 3600; s *= 1.37) {
       const text = formatExposure(s);
       // Above a minute the seconds are cut off.
       expect(Math.abs(parseExposure(text, text)! / s - 1), text).toBeLessThan(0.017);
@@ -78,30 +80,51 @@ describe('integration times (S16e-18)', () => {
   });
 
   it('refuses what no exposure is', () => {
-    expect(exposureRefusal(3600)).toBeNull();
-    expect(exposureRefusal(3601)).toBe('At most 1 h 00 min');
-    expect(exposureRefusal(SHORTEST)).toBeNull();
-    for (const s of [0, -1, NaN]) expect(exposureRefusal(s)).toBe('At least 0.100 ps');
+    expect(exposureRefusal(3600, 0.5)).toBeNull();
+    expect(exposureRefusal(3601, 0.5)).toBe('At most 1 h 00 min');
+    expect(exposureRefusal(0.5, 0.5)).toBeNull();
+    for (const s of [0, -1, NaN, 0.4])
+      expect(exposureRefusal(s, 0.5)).toBe("At least 500 ms, this camera's shortest");
+    // As each camera's own is shown, it can be typed.
+    for (const { cameras } of TELESCOPES)
+      for (const { shortest } of Object.values(cameras))
+        expect(exposureRefusal(parseExposure(formatExposure(shortest))!, shortest)).toBeNull();
   });
 
-  it('steps by 1, 2, 5 from end to end and back', () => {
-    const up = [SHORTEST];
-    while (up.at(-1)! < 3600) up.push(stepExposure(up.at(-1)!, true));
+  it('steps by 1, 2, 5 from the camera’s shortest to an hour, and back', () => {
+    const shortest = 32e-6;
+    const up = [shortest];
+    while (up.at(-1)! < 3600) up.push(stepExposure(up.at(-1)!, true, shortest));
     expect(up.slice(0, 5).map(formatExposure)).toEqual([
-      '0.100 ps',
-      '0.200 ps',
-      '0.500 ps',
-      '1.00 ps',
-      '2.00 ps',
+      '32.0 µs',
+      '50.0 µs',
+      '100 µs',
+      '200 µs',
+      '500 µs',
     ]);
     expect(up.at(-2)).toBeCloseTo(2000, 6);
-    expect(up).toHaveLength(51);
+    expect(up).toHaveLength(26);
     const down = [3600];
-    while (down.at(-1)! > SHORTEST) down.push(stepExposure(down.at(-1)!, false));
-    expect(down).toHaveLength(51);
-    expect(stepExposure(3600, true)).toBe(3600);
-    expect(stepExposure(0.003, true)).toBeCloseTo(0.005, 12);
-    expect(stepExposure(0.003, false)).toBeCloseTo(0.002, 12);
+    while (down.at(-1)! > shortest) down.push(stepExposure(down.at(-1)!, false, shortest));
+    expect(down).toHaveLength(26);
+    expect(stepExposure(3600, true, shortest)).toBe(3600);
+    expect(stepExposure(0.003, true, shortest)).toBeCloseTo(0.005, 12);
+    expect(stepExposure(0.003, false, shortest)).toBeCloseTo(0.002, 12);
+  });
+
+  it('puts dark filters in and out one by one, and says what they pass', () => {
+    const open = { seconds: 2 };
+    const one = stepDarkFilters(open, true)!;
+    expect(one).toEqual({ seconds: 2, darkFilters: 1 });
+    expect(stepDarkFilters(one, false)).toEqual(open);
+    expect(stepDarkFilters(open, false)).toBeNull();
+    let most = one;
+    for (let next: typeof one | null = one; next; next = stepDarkFilters(next, true)) most = next;
+    expect(most.darkFilters).toBe(12);
+    expect(darkFiltersText(open)).toBe('none');
+    expect(darkFiltersText(one)).toBe('1, which passes 1/10 of the light');
+    expect(darkFiltersText({ seconds: 1, darkFilters: 3 })).toBe('3, which pass 1/1000 of the light'); // prettier-ignore
+    expect(darkFiltersText(most)).toBe('12, which pass 10⁻¹² of the light');
   });
 });
 
@@ -137,6 +160,7 @@ describe('telescopes and sensors', () => {
     expect(sensorRefusal(telescopeById('close-range-camera'), SENSORS.eye)).toBe(
       'The close-range camera has no eyepiece',
     );
+    expect(sensorRefusal(telescopeById('webb-class'), SENSORS.eye)).toContain('gold mirrors');
   });
 
   it('has words for every sensor, filter, curve and balance', () => {
@@ -180,7 +204,9 @@ describe('telescopes and sensors', () => {
         ['Finest detail', '0.0561″'],
         ['…at Moon', '109 m'],
         ['Optics', 'Not cooled, 294 K'],
-        ['Real field', '2.70′ × 2.70′'],
+        ['A pixel', '0.0395″'],
+        ['A frame', '2.70′ × 2.70′'],
+        ['Shortest exposure', '500 ms'],
       ],
     );
   });
@@ -225,8 +251,16 @@ describe('temperatures (step 13)', () => {
     expect(heatRows({ ...read, coldest: null, hottest: null })[1]![1]).toBe('none over 118 K');
     expect(heatRows({ ...read, coldest: 200, hottest: 407 })[1]![1]).toBe('over 407 K');
   });
-  it('the facts say that the limit on warm optics is assumed', () => {
-    const rows = telescopeFacts(telescopeById('class-6m'), SENSORS.thermal, 'clear', null, String);
+  it('the facts say how bright its own warmth is, and that the limit on warm optics is assumed', () => {
+    const rows = telescopeFacts(
+      telescopeById('webb-class'),
+      SENSORS.thermal,
+      'clear',
+      null,
+      String,
+    );
+    expect(rows.at(-2)![0]).toBe('Own warmth');
+    expect(rows.at(-2)![1]).toMatch(/^as bright as 4\d(\.\d)? K$/);
     expect(rows.at(-1)).toEqual(['Heat needs optics', 'under 120 K (assumed)']);
   });
 });
@@ -239,11 +273,19 @@ describe('zoom', () => {
     expect(zoomRefusal(at(1e-4), limits, true, on)).toBeNull();
     expect(zoomRefusal(at(1e-4), limits, false, on)).toBeNull();
     expect(zoomRefusal(at(1e-6), limits, true, on)).toBe('Nearer shows nothing finer');
-    expect(zoomRefusal(at(1e-3), limits, false, on)).toContain('Wide enough');
+    expect(zoomRefusal(at(1e-3), limits, false, on)).toContain('As many frames');
     expect(zoomRefusal(at(1e-3), limits, false, { ...on, sensor: SENSORS.eye })).toContain('30 m');
     expect(fieldRefusal(1e-4, limits)).toBeNull();
     expect(fieldRefusal(1e-7, limits)).toBe('At least 0.206″ here');
     expect(fieldRefusal(1, limits)).toBe('At most 3.44′ here');
+  });
+  it('says how many frames a picture is put together from', () => {
+    const hubble = telescopeById('hubble-class');
+    const of = (frames: number) =>
+      mosaicText(hubble, SENSORS.ccd, at(frames * hubble.cameras.ccd.field.height), 1);
+    expect(of(0.9)).toBeNull();
+    expect(of(13)).toBe('13 × 13 = 169 frames of 2.70′ × 2.70′');
+    expect(mosaicText(hubble, SENSORS.eye, at(0.01), 1)).toBeNull();
   });
   it('gives the magnification', () => {
     expect(magnificationText(at(Math.PI / 180))).toBe('×50.0');

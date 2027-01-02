@@ -5,8 +5,9 @@ import { drawn, lookFrom, narrow, openSensors, panel, picture, until } from './s
 
 /** The thermal sensor (step 13): what it reads of worlds whose heat is known, and its scale. */
 async function theHeat(page, check) {
-  const heatOf = async (parent, km, phase, settings = {}) => {
-    await lookFrom(page, parent, km, phase, parent, 'class-6m', { filter: 'clear' });
+  const near = 'close-range-camera';
+  const heatOf = async (parent, km, phase, settings = {}, telescope = near) => {
+    await lookFrom(page, parent, km, phase, parent, telescope);
     await page.evaluate((settings) => {
       const s = window.__spaceGame.sensorsStore.getState();
       s.setSensor('thermal');
@@ -18,19 +19,19 @@ async function theHeat(page, check) {
   /** K of the scene's own light and of the counts, at places over the disc by its radius. */
   const kelvins = (picture, id, places) =>
     page.evaluate(
-      async ([id, places, seconds, seen]) => {
-        const { kelvinAt, electrons, pixelAngleOf } = await import('/src/model/sensing/index.ts');
+      async ([id, places, exposure, seen]) => {
+        const { kelvinAt, electrons } = await import('/src/model/sensing/index.ts');
         const { SENSORS, TELESCOPES, FILTERS } =
           await import('/src/foundation/content/telescopes.ts');
         const g = window.__spaceGame;
         const { x, y, disc } = seen.find((b) => b.id === id);
-        const telescope = TELESCOPES.find((t) => t.id === 'class-6m');
+        const telescope = TELESCOPES.find((t) => t.id === g.sensors().telescope);
         const each = electrons(
           1,
           telescope,
           SENSORS.thermal,
-          pixelAngleOf(g.sensors().view),
-          { seconds },
+          telescope.cameras.thermal.pixel,
+          exposure,
           FILTERS.clear,
         );
         return g
@@ -40,7 +41,7 @@ async function theHeat(page, check) {
             counted: kelvinAt(p.electrons[0] / each),
           }));
       },
-      [id, places, picture.reading.exposure.seconds, picture.seen],
+      [id, places, picture.reading.exposure, picture.seen],
     );
 
   // Under the Sun: the middle of the Moon's disc is its noon.
@@ -91,6 +92,18 @@ async function theHeat(page, check) {
   check(
     over.every((v, k) => Math.abs(v - [252, 255, 164][k]) < 3) && Math.max(...under) < 3,
     `9. hotter than the scale is its last colour (${over}) and colder is black (${under})`,
+  );
+
+  // A telescope's own warmth (step 14b): by mirrors at 100 K Pluto is lost in their grain, and by mirrors at 45 K Neptune, of 59 K, isn't.
+  const warm = (await heatOf('pluto', 50_000, 40)).picture.reading;
+  const cold = (await heatOf('neptune', 30_000_000, 40, {}, 'webb-class')).picture.reading;
+  check(
+    warm.heat.hottest === null && warm.heat.least > 60,
+    `9. optics at 100 K tell nothing colder than ${warm.heat.least.toFixed(0)} K from their own warmth, and don't find Pluto in it (${warm.heat.hottest?.toFixed(0) ?? 'nothing'} in ${warm.exposure.seconds.toFixed(1)} s)`,
+  );
+  check(
+    Math.abs(cold.heat.hottest - 63) < 2 && cold.heat.least < 52,
+    `9. the Webb class's, at 45 K, find it at ${cold.heat.hottest?.toFixed(0)} K in the middle, as air of 59 K on the whole is (from ${cold.heat.least.toFixed(0)} K on)`,
   );
 }
 

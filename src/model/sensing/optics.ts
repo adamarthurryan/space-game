@@ -4,7 +4,7 @@ import type { Filter, Sensor, Telescope } from '../../foundation/content/telesco
 import type { View } from './framing';
 import { wingAt, type Halo, type Wing } from './halo';
 
-/** Pixels: how high every sensor's picture is, whatever the screen's. One is one pixel of the sensor (S16e-21). */
+/** Pixels: how high every sensor's picture is, whatever the screen's and the camera's (`Camera.pixel`). */
 export const SENSOR_GRID = 1024;
 
 /** rad: the sky one pixel covers, on a side. */

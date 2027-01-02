@@ -25,7 +25,7 @@ import {
   type SphereGeometry,
 } from 'three';
 import type { Rgb } from './bodyLight';
-import { patchShader, replaceChunk } from './shaderPatches';
+import { lightWithinEdges, patchShader, replaceChunk } from './shaderPatches';
 import { CAUGHT, caught, SKY_LIGHT, twilightUniforms, type Twilight } from './twilight';
 
 /** What hazes a world, for `hazeLight`. */
@@ -261,6 +261,7 @@ export function lightRealClouds(
   twilight: Twilight,
   haze: Haze,
 ): void {
+  patchShader(material, 'within-edges', lightWithinEdges);
   patchShader(material, 'cloud-haze', (shader) => {
     Object.assign(shader.uniforms, twilightUniforms(twilight), hazeUniforms(haze));
     shader.fragmentShader = replaceChunk(

@@ -39,6 +39,7 @@ const FILES = [
   'sensors-heat',
   'sensors-smear',
   'sensors-edge',
+  'sensors-pixels',
   'generated',
   'systems',
   'surfaces',

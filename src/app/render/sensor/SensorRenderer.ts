@@ -17,6 +17,8 @@ import {
   balanceOf,
   blurPixels,
   BRIGHTEST,
+  cameraOf,
+  BY_CHANCE,
   COUNTED_FROM,
   EFFICACY,
   electrons,
@@ -29,11 +31,15 @@ import {
   magnificationOf,
   noiseOf,
   pixelAngleOf,
+  pixelsIn,
   pointShare,
+  roomIn,
   SENSOR_GRID,
   sharpness,
+  unwanted,
   wavelengthOf,
   type Bands,
+  type Exposure,
   type HeatReading,
   type Histogram,
 } from '../../../model/sensing';
@@ -64,7 +70,7 @@ import { BRIGHTEST_OF, mostLight, SAMPLE_OF, SensorPasses } from './sensorPasses
 const REST_MS = 250;
 /** ms: a picture that takes longer than this (a software renderer's) is followed by a rest as long, so that the panel still answers. */
 const SLOW_MS = 50;
-/** Electrons: a point's light is drawn out to where a pixel holds less than this, a tenth of the read noise. */
+/** Electrons: a point's light is drawn out to where a real pixel holds less than this, a tenth of the read noise. */
 const FAINT = 0.3;
 /** …and for the eye, of the light of the brightest pixel: far less than a screen can show beside it. */
 const FAINT_TO_EYE = 1e-5;
@@ -85,7 +91,8 @@ interface Measured {
  * eye at its eyepiece sees (`EyePicture`).
  * A renderer of its own, with its own canvas, which runs only while that view shows; the map's runs the clock meanwhile.
  *
- * Every picture is `SENSOR_GRID` pixels high, whatever the screen's density, and one of its pixels is one of the sensor's (S16e-21). A
+ * Every picture is `SENSOR_GRID` pixels high, whatever the screen's density. What is counted is counted by the camera's own pixels (`Camera.pixel`, sprint 16e's
+ * step 14b): where one of the picture's covers many, it shows their mean, and where one is wider, it is seen as such. A
  * small copy is read back four times a second, and at once when what is looked at or how is changed, for the automatic exposure and
  * stretch and the histogram.
  */
@@ -109,6 +116,8 @@ export class SensorRenderer {
   private readonly around = target(HalfFloatType);
   private readonly half = target(HalfFloatType);
   private readonly light = target(HalfFloatType);
+  /** The light over each real pixel, where those are wider than the picture's: no memory on the GPU until then. */
+  private readonly binned = target(HalfFloatType);
   private readonly counts = target(HalfFloatType);
   private readonly brightest = target(FloatType);
   private readonly sample = target(FloatType);
@@ -125,7 +134,9 @@ export class SensorRenderer {
   private took: number | null = 0;
   private measuredAt = -Infinity;
   private toldAt = -Infinity;
+  /** W/m²/sr in each channel: the picture's brightest pixel, and the brightest real one. */
   private brightestLight: Bands = [0, 0, 0];
+  private brightestReal: Bands = [0, 0, 0];
   private measured: Measured | null = null;
   private last: { view: SensorView; points: PointLightSource[]; pointsDrawn: number } | null = null;
   /** Pictures drawn: each has its own grain. */
@@ -176,7 +187,9 @@ export class SensorRenderer {
     if (width === this.width) return;
     this.width = width;
     this.renderer.setSize(width, SENSOR_GRID, false);
-    for (const t of [this.scene, this.half, this.light, this.counts]) t.setSize(width, SENSOR_GRID);
+    for (const t of [this.scene, this.half, this.light, this.binned, this.counts])
+      t.setSize(width, SENSOR_GRID);
+    useSensors.getState().setAspect(width / SENSOR_GRID);
     this.halo.setSize(width);
     this.eye.setSize(width);
     const small = (t: WebGLRenderTarget, of: number) =>
@@ -308,6 +321,10 @@ export class SensorRenderer {
     const settings = settingsOf(state);
     const view = drawnView(state);
     const pixel = pixelAngleOf(view);
+    /** rad: a real one of the camera's. */
+    const real = cameraOf(telescope, sensor)?.pixel ?? pixel;
+    /** How many of those are in one of the picture's, or how wide one is in the picture's. */
+    const [many, wide] = [pixelsIn(pixel, real), Math.max(1, real / pixel)];
     const atEyepiece = sensor.id === 'eye';
     const thermal = sensor.id === 'thermal';
     /** The eye sees all three bands at once. */
@@ -393,18 +410,30 @@ export class SensorRenderer {
       number,
       number,
     ];
-    const peak = (flux: Bands): Bands => {
+    /** What the middle of a point comes to, over pixels `over` of the picture's wide. */
+    const peak = (flux: Bands, over = 1): Bands => {
       const [a, b, c] = channels(flux);
       const of = (light: number, k: 0 | 1 | 2) =>
-        (light / pixel ** 2) * pointShare(0, 0, finest[k], wings[k]!);
+        (light / (over * pixel) ** 2) *
+        pointShare(0, 0, finest[k] / over, inPixels(wings[k]!, over));
       return [of(a, 0), of(b, 1), of(c, 2)];
     };
     const inside = seen.points.filter(
       (p) => p.x >= 0 && p.x < this.width && p.y >= 0 && p.y < SENSOR_GRID,
     );
     /** Of a point's peak, what is left where it is smeared: a Gaussian's along its trail. */
-    const left = (moved: number) =>
-      Math.min(1, (Math.sqrt(2 * Math.PI) * Math.max(blur, 0.4)) / moved);
+    const left = (moved: number, over = 1) =>
+      Math.min(1, (Math.sqrt(2 * Math.PI) * Math.max(blur, 0.4 * over)) / moved);
+    /** …of a real pixel's, and no brighter than the body's own surface would be, if it is wider than that. */
+    const realPeak = ({ flux, moved, disc }: (typeof inside)[number]): Bands => {
+      const over = real / pixel;
+      // The middle of a matt ball in full light is half as bright again as all of it on average.
+      const most = 1.5 / (Math.PI * (disc * pixel) ** 2);
+      const whole = channels(flux);
+      return times(peak(flux, over), left(moved, over)).map((v, k) =>
+        Math.min(v, most * whole[k]!),
+      ) as unknown as Bands;
+    };
     const tops = [channels(seen.brightest), ...inside.map((p) => peak(p.flux))];
     const points = seen.points.flatMap(({ x: px, y: py, flux, trail }) => {
       const light = channels(flux).map(
@@ -447,33 +476,38 @@ export class SensorRenderer {
       this.seed = this.pictures++;
       return true;
     }
-    const expose = (light: Bands) => {
+    const expose = (light: Bands): Exposure => {
       if (settings.exposure !== 'auto') return settings.exposure;
-      const used = colour ? [0, 1, 2] : [0];
-      const seconds = used.map(
-        (k) => autoExposure(light[k]!, telescope, sensor, pixel, filters[k]!).seconds,
-      );
-      return { seconds: Math.min(...seconds) };
+      const used = colour ? 3 : 1;
+      return autoExposure(light.slice(0, used), telescope, sensor, filters.slice(0, used));
     };
-    const per = (exposure: { seconds: number }) =>
+    const per = (exposure: Exposure) =>
       filters.map((f) =>
-        electrons(1 / seen.unit, telescope, sensor, pixel, exposure, f),
+        electrons(1 / seen.unit, telescope, sensor, real, exposure, f),
       ) as unknown as Bands;
     // Lit ground is seldom all white: leave room for a longer exposure than the brightest it could be asks for.
-    const guess = expose(highest(tops).map((v) => v / 20) as unknown as Bands);
-    addPoints(FAINT / Math.max(...per(guess)));
+    const guess = expose(times(highest(tops), 1 / 20));
+    addPoints(FAINT / Math.sqrt(many) / Math.max(...per(guess)));
+
+    const taken = wide > 1 ? this.bin(wide) : this.light;
 
     if (measure || !this.measured) {
-      this.passes.draw('brightest', this.light.texture, this.brightest);
+      this.passes.draw('brightest', taken.texture, this.brightest);
+      const drawn = times(mostOf(this.read(this.brightest)), 1 / seen.unit);
+      const stars = seen.seen
+        .filter((s) => s.as === 'disc' && this.system.bodies[s.id]!.star)
+        .map(() => channels(seen.brightest));
+      const pointStars = inside.filter((p) => p.star);
       this.brightestLight = highest([
-        times(mostOf(this.read(this.brightest)), 1 / seen.unit),
-        ...inside.filter((p) => p.star).map((p) => times(peak(p.flux), left(p.moved))),
-        ...seen.seen
-          .filter((s) => s.as === 'disc' && this.system.bodies[s.id]!.star)
-          .map(() => channels(seen.brightest)),
+        drawn,
+        ...stars,
+        ...pointStars.map((p) => times(peak(p.flux, wide), left(p.moved, wide))),
       ]);
+      // One that is drawn in the picture's own pixels is brighter in real ones that are finer.
+      const points = many > 1 ? inside : pointStars;
+      this.brightestReal = highest([drawn, ...stars, ...points.map(realPeak)]);
     }
-    const exposure = expose(this.brightestLight);
+    const exposure = expose(this.brightestReal);
     if (auto) {
       const first = this.automatic === 0;
       this.automatic = exposure.seconds;
@@ -486,16 +520,24 @@ export class SensorRenderer {
     else this.seed = this.pictures;
     this.pictures++;
     const c = this.passes.uniforms('counts');
+    const lost = unwanted(telescope, sensor, exposure, filters[0]!);
+    const room = roomIn(sensor, lost);
     (c['uEach']!.value as Vector3).set(...each);
-    c['uRest']!.value = noiseOf(0, sensor, exposure) ** 2;
+    c['uRest']!.value = noiseOf(0, sensor, lost) ** 2;
+    c['uMany']!.value = many;
+    c['uRoom']!.value = room;
+    c['uWide']!.value = wide;
     c['uWell']!.value = sensor.fullWell;
     c['uSeed']!.value = this.seed;
-    this.passes.draw('counts', this.light.texture, this.counts);
+    this.passes.draw('counts', taken.texture, this.counts);
+    /** Electrons: what is under this can't be told from the grain. */
+    const least = COUNTED_FROM * noiseOf(0, sensor, lost, many);
 
     if (measure || !this.measured) {
       this.passes.draw('sample', this.counts.texture, this.sample);
       const histograms = this.histograms(
-        sensor,
+        sensor.fullWell,
+        room,
         colour,
         times(this.brightestLight, seen.unit),
         each,
@@ -505,12 +547,7 @@ export class SensorRenderer {
         settings.stretch === 'auto' ? autoStretchOf(histograms, balance) : settings.stretch;
       const heat = thermal
         ? {
-            heat: this.heat(
-              seen,
-              targetOf(state)!,
-              each[0] * seen.unit,
-              c['uRest']!.value as number,
-            ),
+            heat: this.heat(seen, targetOf(state)!, each[0] * seen.unit, least, room),
           }
         : {};
       this.measured = { each, reading: { exposure, stretch, histograms, ...heat } };
@@ -526,7 +563,7 @@ export class SensorRenderer {
       const { from, to } = settings.scale === 'auto' ? heat : settings.scale;
       h['uWell']!.value = sensor.fullWell;
       h['uEach']!.value = each[0] * seen.unit;
-      h['uLeast']!.value = COUNTED_FROM * Math.sqrt(c['uRest']!.value as number);
+      h['uLeast']!.value = least;
       (h['uScale']!.value as Vector2).set(from, to);
       this.passes.draw('heat', this.counts.texture, null);
       return true;
@@ -561,53 +598,66 @@ export class SensorRenderer {
 
   /**
    * The temperatures of what `sample` has of the target, or of the whole picture if that shows no disc: `each` is how many electrons a W/m²/sr
-   * comes to, and `rest` the noise of an empty pixel, squared.
+   * comes to, `least` the electrons that can't be told from the grain, and `room` the most that are counted.
    */
-  private heat(seen: SensorView, target: string, each: number, rest: number): HeatReading {
+  private heat(
+    seen: SensorView,
+    target: string,
+    each: number,
+    least: number,
+    room: number,
+  ): HeatReading {
     const { fullWell } = chosenOf(useSensors.getState()).sensor;
-    const least = COUNTED_FROM * Math.sqrt(rest);
     const disc = seen.seen.find((s) => s.id === target && s.as === 'disc');
     const pixels = this.read(this.sample);
     const { width } = this.sample;
-    const most = (inside: (x: number, y: number) => boolean): [number, number] => {
-      let [low, high] = [Infinity, 0];
+    const squares = this.read(this.brightest);
+    const across = this.brightest.width;
+    /** The fewest and the most electrons of what stands out from the grain, or null. */
+    const ends = (inside: (x: number, y: number, by: number) => boolean) => {
+      let [low, high, looked, over] = [Infinity, 0, 0, 0];
       for (let i = 0; 4 * i < pixels.length; i++) {
         const at = (k: number) => SAMPLE_OF * k + SAMPLE_OF / 2 + 0.5;
-        if (!inside(at(i % width), at(Math.floor(i / width)))) continue;
+        if (!inside(at(i % width), at(Math.floor(i / width)), 0)) continue;
+        looked++;
         const n = pixels[4 * i]! * fullWell;
         if (n < least) continue;
+        over++;
         low = Math.min(low, n);
         high = Math.max(high, n);
       }
-      return [low, high];
+      // Lava can lie between the pixels looked at: no square of the brightest is missed.
+      let brightest = 0;
+      for (let i = 0; 4 * i < squares.length; i++) {
+        const middle = (k: number) => BRIGHTEST_OF * (k + 0.5);
+        if (!inside(middle(i % across), middle(Math.floor(i / across)), BRIGHTEST_OF)) continue;
+        brightest = Math.max(brightest, Math.min(room, (squares[4 * i]! / seen.unit) * each));
+      }
+      // Some pixels of every picture are over it by their grain alone.
+      if (over <= BY_CHANCE * looked && brightest < least) return null;
+      high = Math.max(high, brightest);
+      return [Math.min(low, high), high] as const;
     };
     // The blur mixes its edge with the sky.
     const edge = (r: number) => Math.max(0, r - Math.max(3, 0.02 * r));
-    let [low, high] = disc
-      ? most((x, y) => Math.hypot(x - disc.x, y - disc.y) < edge(disc.disc))
-      : [Infinity, 0];
-    if (high === 0) [low, high] = most(() => true);
-    else if (disc) {
-      // Lava can lie between the pixels looked at: no square of the brightest is missed.
-      const squares = this.read(this.brightest);
-      const across = this.brightest.width;
-      const middle = (k: number) => BRIGHTEST_OF * (k + 0.5);
-      for (let i = 0; 4 * i < squares.length; i++) {
-        const away = Math.hypot(
-          middle(i % across) - disc.x,
-          middle(Math.floor(i / across)) - disc.y,
-        );
-        if (away > edge(disc.disc) - BRIGHTEST_OF) continue;
-        high = Math.max(high, Math.min(fullWell, (squares[4 * i]! / seen.unit) * each));
-      }
-    }
+    const found =
+      (disc && ends((x, y, by) => Math.hypot(x - disc.x, y - disc.y) < edge(disc.disc) - by)) ||
+      ends(() => true);
     const kelvin = (n: number) => kelvinAt(n / each);
-    const counted = high > 0;
-    const [coldest, hottest] = counted ? [kelvin(low), kelvin(high)] : [null, null];
-    const ends = counted
-      ? autoScale(coldest!, hottest!)
-      : { from: kelvin(least), to: kelvin(fullWell) };
-    return { ...ends, coldest, hottest, least: kelvin(least), most: kelvin(fullWell) };
+    const [coldest, hottest] = found ? [kelvin(found[0]), kelvin(found[1])] : [null, null];
+    const scale = found ? autoScale(coldest!, hottest!) : { from: kelvin(least), to: kelvin(room) };
+    return { ...scale, coldest, hottest, least: kelvin(least), most: kelvin(room) };
+  }
+
+  /** The light of each real pixel, `wide` of the picture's wide. */
+  private bin(wide: number): WebGLRenderTarget {
+    const u = this.passes.uniforms('bin');
+    u['uWide']!.value = wide;
+    u['uWay']!.value = [1, 0];
+    this.passes.draw('bin', this.light.texture, this.half);
+    u['uWay']!.value = [0, 1];
+    this.passes.draw('bin', this.half.texture, this.binned);
+    return this.binned;
   }
 
   private balance(
@@ -621,7 +671,8 @@ export class SensorRenderer {
   }
 
   private histograms(
-    { fullWell }: Sensor,
+    fullWell: number,
+    room: number,
     colour: boolean,
     brightest: Bands,
     each: Bands,
@@ -630,9 +681,9 @@ export class SensorRenderer {
     return (colour ? [0, 1, 2] : [0]).map((k) => {
       const values = new Float32Array(pixels.length / 4);
       for (let i = 0; i < values.length; i++) values[i] = pixels[4 * i + k]! * fullWell;
-      const h = histogramOf(values, fullWell);
+      const h = histogramOf(values, room);
       // A point can lie between the pixels looked at.
-      return { ...h, most: Math.max(h.most, Math.min(fullWell, brightest[k]! * each[k]!)) };
+      return { ...h, most: Math.max(h.most, Math.min(room, brightest[k]! * each[k]!)) };
     });
   }
 
@@ -721,6 +772,7 @@ export class SensorRenderer {
       this.around,
       this.half,
       this.light,
+      this.binned,
       this.counts,
       this.brightest,
       this.sample,

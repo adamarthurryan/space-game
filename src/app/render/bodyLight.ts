@@ -24,7 +24,7 @@ import {
   type Texture,
 } from 'three';
 import { HAZE, LEAST_HELD } from './haze';
-import { patchShader, replaceChunk } from './shaderPatches';
+import { lightWithinEdges, patchShader, replaceChunk } from './shaderPatches';
 import { CAUGHT, SKY_LIGHT, twilightUniforms, type Twilight } from './twilight';
 
 export type Rgb = readonly [number, number, number];
@@ -555,6 +555,7 @@ export function lightBody(
     ...(twilight ? { TWILIGHT: 1 } : {}),
     ...(real ? { REAL_UNITS: 1 } : {}),
   };
+  patchShader(material, 'within-edges', real ? lightWithinEdges : null);
   if (!dust && !water && !twilight) {
     patchShader(material, 'body-light', null);
     return;

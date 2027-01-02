@@ -14,13 +14,19 @@ import {
 import {
   bandOf,
   KELVINS,
+  kelvinAt,
   LONGEST,
+  MOST_DARK_FILTERS,
+  mosaicOf,
   colourLeft,
+  cameraOf,
   magnificationOf,
+  ownWarmth,
   PUPIL,
   sharpness,
   wavelengthOf,
   type Balance,
+  type Exposure,
   type EyeCondition,
   type FieldLimits,
   type HeatReading,
@@ -48,10 +54,8 @@ function threeFigures(x: number): string {
 }
 const roundsTo = (x: number) => Number(x.toPrecision(3));
 
-// Integration times (S16e-18). The automatic ones go from some picoseconds to an hour.
+// Integration times (S16e-18), from the camera's shortest to an hour.
 
-/** Seconds: the shortest that can be set, a choice. A thermal picture of a hot world near by, in the largest telescope, needs about as little. */
-export const SHORTEST = 1e-13;
 const SUBSECOND: readonly [unit: string, seconds: number][] = [
   ['ps', 1e-12],
   ['ns', 1e-9],
@@ -82,21 +86,40 @@ export function parseExposure(text: string, shown = ''): number | null {
 }
 
 /** Why a time can't be set, or null. */
-export function exposureRefusal(seconds: number): string | null {
+export function exposureRefusal(seconds: number, shortest: number): string | null {
   if (seconds > LONGEST) return `At most ${formatExposure(LONGEST)}`;
-  if (!(seconds >= SHORTEST)) return `At least ${formatExposure(SHORTEST)}`;
+  // The shortest as it is shown can be typed.
+  if (!(seconds >= shortest * 0.995))
+    return `At least ${formatExposure(shortest)}, this camera's shortest`;
   return null;
 }
 
 /** The next time up or down of 1, 2, 5, 10, 20, 50…, as camera dials have them, within what can be set. */
-export function stepExposure(seconds: number, up: boolean): number {
+export function stepExposure(seconds: number, up: boolean, shortest: number): number {
   const decade = Math.floor(Math.log10(seconds) + 1e-9);
   const series = [-1, 0, 1, 2].flatMap((d) => [1, 2, 5].map((k) => k * 10 ** (decade + d)));
   const next = up
     ? series.find((s) => s > seconds * 1.001)!
     : series.filter((s) => s < seconds * 0.999).at(-1)!;
-  return Math.min(LONGEST, Math.max(SHORTEST, next));
+  return Math.min(LONGEST, Math.max(shortest, next));
 }
+
+/** `1/1000`, and from a hundred-thousandth on `10⁻⁵`: the light that some dark filters pass, each a tenth. */
+const passedText = (darkFilters: number): string =>
+  darkFilters < 5 ? `1/${10 ** darkFilters}` : `10⁻${superscript(darkFilters)}`;
+/** `none`, `1, which passes 1/10 of the light`, `3, which pass 1/1000 of the light`. */
+export const darkFiltersText = ({ darkFilters = 0 }: Exposure): string =>
+  darkFilters === 0
+    ? 'none'
+    : `${darkFilters}, which ${darkFilters === 1 ? 'passes' : 'pass'} ${passedText(darkFilters)} of the light`;
+/** An exposure with a dark filter more or fewer; null if there can't be. */
+export function stepDarkFilters(exposure: Exposure, more: boolean): Exposure | null {
+  const darkFilters = (exposure.darkFilters ?? 0) + (more ? 1 : -1);
+  if (darkFilters < 0 || darkFilters > MOST_DARK_FILTERS) return null;
+  return darkFilters === 0 ? { seconds: exposure.seconds } : { ...exposure, darkFilters };
+}
+const superscript = (n: number): string =>
+  String(n).replace(/\d/g, (d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)]!);
 
 // Angles on the sky.
 
@@ -131,7 +154,10 @@ export const apertureText = ({ aperture }: Telescope): string =>
 /** Why a telescope doesn't carry a sensor, or null if it does. */
 export function sensorRefusal(telescope: Telescope, sensor: Sensor): string | null {
   if (telescope.sensors.includes(sensor.id)) return null;
-  if (sensor.id === 'eye') return `The ${lower(telescope.name)} has no eyepiece`;
+  if (sensor.id === 'eye')
+    return telescope.range[0] > sensor.range[0] * 1.5
+      ? `Its gold mirrors pass too little of the light that an eye sees`
+      : `The ${lower(telescope.name)} has no eyepiece`;
   return `Its own warmth would drown the world's: it needs optics under ${formatTemperature(sensor.needsBelow ?? 0)}, and these are at ${formatTemperature(telescope.opticsTemperature)}`;
 }
 const lower = (name: string) => name[0]!.toLowerCase() + name.slice(1);
@@ -191,24 +217,34 @@ export function telescopeFacts(
   formatDistance: (km: number) => string,
 ): [string, string][] {
   const finest = finestDetail(telescope, sensor, filter);
-  const { width, height } = telescope.field;
+  const camera = cameraOf(telescope, sensor);
   const rows: [string, string][] = [
     ['Aperture', apertureText(telescope)],
     ['Finest detail', formatSkyAngle(finest)],
   ];
   if (target)
     rows.push([`…at ${target.name}`, formatSpan(spanAt(finest, target.distance), formatDistance)]);
-  rows.push(
-    ['Optics', `${COOLING[telescope.cooling]}, ${formatTemperature(telescope.opticsTemperature)}`],
-    ['Real field', `${formatSkyAngle(width)} × ${formatSkyAngle(height)}`],
-  );
+  rows.push([
+    'Optics',
+    `${COOLING[telescope.cooling]}, ${formatTemperature(telescope.opticsTemperature)}`,
+  ]);
+  if (camera) {
+    const { width, height } = camera.field;
+    rows.push(
+      ['A pixel', formatSkyAngle(camera.pixel)],
+      ['A frame', `${formatSkyAngle(width)} × ${formatSkyAngle(height)}`],
+      ['Shortest exposure', formatExposure(camera.shortest)],
+    );
+  }
+  const warmth = ownWarmth(telescope, sensor);
+  if (warmth > 0) rows.push(['Own warmth', `as bright as ${formatTemperature(kelvinAt(warmth))}`]);
   // No instrument's own figure: say so where it is used.
   if (sensor.needsBelow !== null)
     rows.push(['Heat needs optics', `under ${formatTemperature(sensor.needsBelow)} (assumed)`]);
   return rows;
 }
 
-// Zoom (S16e-20, S16e-21).
+// Zoom (S16e-20).
 
 /** Why the view can't go nearer or farther, or null. */
 export function zoomRefusal(
@@ -222,13 +258,27 @@ export function zoomRefusal(
   if (field < max * 0.9999) return null;
   return sensor.id === 'eye'
     ? `An eye sees no wider through ${apertureText(telescope)}, or has no need to`
-    : 'Wide enough for all that goes with it';
+    : 'As many frames as a picture is put together from';
 }
 export function fieldRefusal(field: number, { min, max }: FieldLimits): string | null {
   // A limit as it is shown can be typed.
   if (field < min * 0.995) return `At least ${formatSkyAngle(min)} here`;
   if (field > max * 1.005) return `At most ${formatSkyAngle(max)} here`;
   return null;
+}
+/** `15 × 13 = 195 frames of 2.70′ × 2.70′`, for a picture `aspect` times as wide as it is high; null where one frame takes it all in. */
+export function mosaicText(
+  telescope: Telescope,
+  sensor: Sensor,
+  { field }: View,
+  aspect: number,
+): string | null {
+  const camera = cameraOf(telescope, sensor);
+  if (!camera) return null;
+  const { columns, rows } = mosaicOf(camera, field, aspect);
+  if (columns * rows === 1) return null;
+  const { width, height } = camera.field;
+  return `${columns} × ${rows} = ${columns * rows} frames of ${formatSkyAngle(width)} × ${formatSkyAngle(height)}`;
 }
 export const magnificationText = (view: View): string => `×${threeFigures(magnificationOf(view))}`;
 
@@ -255,7 +305,7 @@ export const EYE_CONDITION: Readonly<Record<EyeCondition, string>> = {
 const formatLuminance = (light: number): string =>
   light < 1e-5
     ? 'none'
-    : `${light < 1e-3 ? light.toExponential(1).replace(/e-(\d)/, (_, power) => ` × 10⁻${'⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(power)]}`) : threeFigures(light)} cd/m²`;
+    : `${light < 1e-3 ? light.toExponential(1).replace(/e-(\d)/, (_, power) => ` × 10⁻${superscript(power)}`) : threeFigures(light)} cd/m²`;
 /** How much colour an eye sees by a light, cd/m². */
 function colourText(light: number): string {
   const left = colourLeft(light);

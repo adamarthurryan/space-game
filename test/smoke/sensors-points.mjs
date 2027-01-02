@@ -139,8 +139,8 @@ await smoke('Sensors: points and zoom', async (page, check) => {
     nearer < s.view.field * 0.9,
     `7. the wheel zooms (${s.view.field.toFixed(4)} → ${nearer.toFixed(4)} rad)`,
   );
-  // Eased, in real time, with the page's clock held and stepped by 20 ms: nearer at each picture, and the automatic exposure along with it, as the square of
-  // the field, by which a pixel's light goes.
+  // Eased, in real time, with the page's clock held and stepped by 20 ms: nearer at each picture, and the automatic exposure the same, as the camera's own
+  // pixels take in as much at any zoom.
   const eased = await page.evaluate(async () => {
     const real = performance.now.bind(performance);
     let now = real();
@@ -157,7 +157,7 @@ await smoke('Sensors: points and zoom', async (page, check) => {
       await frame();
       await frame();
       const s = window.__spaceGame.sensors();
-      steps.push([s.drawn.field, s.picture.reading.exposure.seconds * s.drawn.field ** 2]);
+      steps.push([s.drawn.field, s.picture.reading.exposure.seconds]);
     }
     performance.now = real;
     return steps;
@@ -172,7 +172,7 @@ await smoke('Sensors: points and zoom', async (page, check) => {
   );
   check(
     Math.max(...exposures) / Math.min(...exposures) < 1.05,
-    `7. without a flicker: the automatic exposure stays within ${(100 * (Math.max(...exposures) / Math.min(...exposures) - 1)).toFixed(1)}% of the field's square`,
+    `7. without a flicker: the automatic exposure stays within ${(100 * (Math.max(...exposures) / Math.min(...exposures) - 1)).toFixed(1)}%`,
   );
   await drawn(page);
   await page.mouse.down();

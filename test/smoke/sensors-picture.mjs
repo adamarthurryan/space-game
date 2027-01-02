@@ -15,8 +15,8 @@ import {
 
 /** The halo of a crescent Moon, from farther off: how far it shows at longer and longer exposures, and how much light it is. */
 async function theHalo(page, check) {
-  const telescope = 'hubble-class';
-  await lookFrom(page, 'moon', 60_000, 120, 'moon', telescope, { filter: 'green' });
+  const telescope = 'reflector-400mm';
+  await lookFrom(page, 'moon', 62_000, 120, 'moon', telescope, { filter: 'green' });
   // Wide enough that what is looked at beside it is in the picture.
   await page.evaluate(() => {
     const g = window.__spaceGame;
@@ -66,7 +66,8 @@ async function theHalo(page, check) {
   );
   // How far off its edge a pixel counts a fiftieth of the well.
   const shows = async (times) => {
-    await expose(page, s.picture.reading.exposure.seconds * times);
+    const { seconds, darkFilters } = s.picture.reading.exposure;
+    await expose(page, seconds * times, darkFilters);
     const counts = await page.evaluate(
       (at) => window.__spaceGame.sensors(at).pixels.map((p) => p.electrons[0]),
       Array.from({ length: 60 }, (_, k) => [x + found.way * (disc + 3 + 4 * k), y]),
@@ -131,7 +132,7 @@ await smoke('Sensors: the picture', async (page, check) => {
     '7. the panel says what Auto came to',
   );
   await picture(page, 'sensors-3-crescent');
-  await expose(page, 0.5);
+  await expose(page, 100);
   const long = await at({ x, y }, places);
   // The crescent's halo is over its night and the sky alike by now (step 11b), so the Earth's light is the step at the dark edge: within it and without.
   const dark = short[0] < short[1] ? -1 : 1;
@@ -141,7 +142,7 @@ await smoke('Sensors: the picture', async (page, check) => {
   ]);
   check(
     Math.max(long[0], long[1]) > 64_900 && within < 64_000 && within > 1.2 * without,
-    `7. at half a second its edge is full and the Earth's light shows its night at the dark edge, over the halo (${within.toFixed(0)} electrons within it, ${without.toFixed(0)} without)`,
+    `7. at 100 s its edge is full and the Earth's light shows its night at the dark edge, over the halo (${within.toFixed(0)} electrons within it, ${without.toFixed(0)} without)`,
   );
   await picture(page, 'sensors-4-earthshine');
   const { pictures } = (await sensors(page)).picture;

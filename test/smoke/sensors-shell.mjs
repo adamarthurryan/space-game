@@ -174,9 +174,11 @@ async function run(page, check) {
   await pick(page, 'Filter', 'Red');
   await pick(page, 'Integration', 'Set');
   const time = panel(page).getByLabel('Time');
-  await time.fill('250 µs');
+  await time.fill('2 s');
   await time.press('Enter');
   await panel(page).getByRole('button', { name: 'Longer' }).click();
+  const filters = (await sensors(page)).settings.exposure.darkFilters ?? 0;
+  await panel(page).getByRole('button', { name: 'One dark filter more' }).click();
   await panel(page).getByRole('button', { name: 'Zoom out' }).click();
   const settings = () =>
     page.evaluate(() => {
@@ -187,8 +189,8 @@ async function run(page, check) {
   const was = await settings();
   const set = (await sensors(page)).settings;
   check(
-    set.filter === 'red' && Math.abs(set.exposure.seconds - 500e-6) < 1e-9,
-    `3. a filter and a time in microseconds are set (${await time.inputValue()})`,
+    set.filter === 'red' && set.exposure.seconds === 5 && set.exposure.darkFilters === filters + 1,
+    `3. a filter, a time and one dark filter more are set (${await time.inputValue()}, ${set.exposure.darkFilters})`,
   );
   await picture(page, 'sensors-1-set');
   const same = async () => (await settings()) === was;
@@ -318,7 +320,7 @@ async function pictures(from) {
   await page.evaluate(() => document.querySelector('#sensor-panel').scrollTo(0, 0));
   await pick(page, 'Sensor', 'Eye');
   await shot('07-sensors-eye');
-  await pick(page, 'Telescope', /^6 m class/);
+  await pick(page, 'Telescope', /^Webb class/);
   await pick(page, 'Sensor', 'Thermal');
   await page.getByRole('tab', { name: 'Fleets' }).click();
   await shot('08-sensors-thermal-fleets');
