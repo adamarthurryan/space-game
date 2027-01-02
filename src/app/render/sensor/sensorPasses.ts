@@ -4,7 +4,8 @@
  * (`test/smoke/shaders.mjs` compares them).
  *
  * scene (`SensorBodies`) → `optics` across, then down, the halo added (`halo.ts`, by `shrink`, `spread` and `enlarge`) and then points
- * (`pointSource.ts`) → `bin`, across and down, where a real pixel is wider than the picture's → `counts` → `shown`; and two small copies to be read back, `brightest` and `sample`.
+ * (`pointSource.ts`) → `bin`, across and down, where a real pixel is wider than the picture's → `counts` → `shown`; and two small copies to be read back, `brightest` and `sample`. An
+ * exposure that takes time (step 14d) has each picture's light put on top by `add`, and `mean` makes its `counts`.
  *
  * The eye's (`eyePicture.ts`) start from the same picture: `enter`, its glare by the halo's passes, `optics` for its blur in the dark, `pool` to be read
  * back, and `seen` in place of `counts` and `shown`. The thermal sensor's picture is counted as the CCD's is, and then shown by `heat`.
@@ -67,6 +68,18 @@ vec3 counted( const in vec3 light, const in vec3 each, const in float rest, cons
   vec3 n = light * each;
   n += chance * sqrt( ( max( n, 0.0 ) + rest ) / many );
   return min( n, room );
+}
+`;
+
+/**
+ * `addedBy`, of `model/sensing/stack.ts`: the electrons that a slice of an exposure adds. `each` is what a whole subframe counts of a unit of light, and the slice, by
+ * channel, the part of a subframe from `from` to `to`, `whole` ones and a part `begun`; `rest` is its noise without any light, squared.
+ */
+export const STACK = /* glsl */ `
+vec3 added( const in vec3 light, const in vec3 each, const in vec3 from, const in vec3 to, const in vec3 whole, const in vec3 begun, const in vec3 rest, const in float many, const in float room, const in vec3 chance ) {
+  vec3 n = light * each;
+  vec3 all = min( n * to, room ) - min( n * from, room ) + whole * min( n, room ) + min( n * begun, room );
+  return all + chance * sqrt( ( max( all, 0.0 ) + rest ) / many ) * ( 1.0 - step( room, n ) );
 }
 `;
 
@@ -338,6 +351,36 @@ void main() {
   outColor = vec4( counted( light, uEach, uRest, uMany, uRoom, grain( at, uSeed ) ) / uWell, 1.0 );
 }`,
 
+  /** A slice of an exposure put on top of what it has gathered so far (`uSum`): electrons, in float32s, as an hour of them is past what a float16 tells apart. */
+  add: /* glsl */ `${HEAD}
+uniform sampler2D uSum;
+uniform vec3 uEach;
+uniform vec3 uPart;
+uniform vec3 uTo;
+uniform vec3 uWhole;
+uniform vec3 uBegun;
+uniform vec3 uRest;
+uniform float uMany;
+uniform float uRoom;
+uniform float uWide;
+uniform uint uSeed;
+${GRAIN}${STACK}
+void main() {
+  vec3 light = min( texelFetch( uFrom, ivec2( gl_FragCoord.xy ), 0 ).rgb, 65504.0 );
+  vec2 middle = 0.5 * vec2( textureSize( uFrom, 0 ) );
+  uvec2 at = uWide > 1.0 ? uvec2( floor( ( gl_FragCoord.xy - middle ) / uWide + 0.5 ) + 4096.0 ) : uvec2( gl_FragCoord.xy );
+  vec3 more = added( light, uEach, uPart, uTo, uWhole, uBegun, uRest, uMany, uRoom, grain( at, uSeed ) );
+  outColor = vec4( texelFetch( uSum, ivec2( gl_FragCoord.xy ), 0 ).rgb + more, 1.0 );
+}`,
+
+  /** The mean of its subframes so far, as a share of the full well, as `counts` has one: `uShare` is 1 over how many there are in each channel, and over the well. */
+  mean: /* glsl */ `${HEAD}
+uniform vec3 uShare;
+uniform float uFull;
+void main() {
+  outColor = vec4( min( texelFetch( uFrom, ivec2( gl_FragCoord.xy ), 0 ).rgb * uShare, uFull ), 1.0 );
+}`,
+
   /** Counts to what the screen shows: one channel in grey, or three in colour, each times its balance. */
   shown: /* glsl */ `${HEAD}
 uniform vec3 uBalance;
@@ -484,6 +527,23 @@ const UNIFORMS: Record<PassName, () => Record<string, IUniform>> = {
     uWide: { value: 1 },
     uWell: { value: 1 },
     uSeed: { value: 0 },
+  }),
+  add: () => ({
+    uSum: { value: null },
+    uEach: { value: new Vector3() },
+    uPart: { value: new Vector3() },
+    uTo: { value: new Vector3() },
+    uWhole: { value: new Vector3() },
+    uBegun: { value: new Vector3() },
+    uRest: { value: new Vector3() },
+    uMany: { value: 1 },
+    uRoom: { value: 1 },
+    uWide: { value: 1 },
+    uSeed: { value: 0 },
+  }),
+  mean: () => ({
+    uShare: { value: new Vector3() },
+    uFull: { value: 1 },
   }),
   shown: () => ({
     uBalance: { value: new Vector3(1, 1, 1) },

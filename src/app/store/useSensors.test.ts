@@ -253,6 +253,7 @@ describe('the sensors view (S16e-9 to S16e-11 in planning/sprint-16e.md)', () =>
     openSensors({ target: 'mars' });
     const reading = {
       exposure: { seconds: 1 },
+      stack: { exposure: { seconds: 1 }, subframes: 1, filters: 1 },
       stretch: { black: 0, white: 1, curve: 'linear' },
       histograms: [],
     } as const;

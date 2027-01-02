@@ -127,7 +127,9 @@ await smoke('Sensors: the picture', async (page, check) => {
   );
   check(
     !!(await until(async () =>
-      /\d (ns|µs|ms|s), for the brightest part/.test(await panel(page).textContent()),
+      /\d (ns|µs|ms|s) through each filter, for the brightest part/.test(
+        await panel(page).textContent(),
+      ),
     )),
     '7. the panel says what Auto came to',
   );
@@ -145,7 +147,9 @@ await smoke('Sensors: the picture', async (page, check) => {
     `7. at 100 s its edge is full and the Earth's light shows its night at the dark edge, over the halo (${within.toFixed(0)} electrons within it, ${without.toFixed(0)} without)`,
   );
   await picture(page, 'sensors-4-earthshine');
+  // A finished picture stays (step 14d): another is asked for.
   const { pictures } = (await sensors(page)).picture;
+  await page.evaluate(() => window.__spaceGame.sensorsStore.getState().exposeAnew());
   await until(async () => (await sensors(page)).picture.pictures > pictures, 15_000);
   const same = await at({ x, y }, places);
   check(same.join() === long.join(), '7. held, the grain is the same in every picture');

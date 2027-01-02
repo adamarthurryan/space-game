@@ -320,12 +320,38 @@ describe('the panel', () => {
     expect(screen.queryByTestId('sensor-region')).toBeNull();
   });
 
+  it('has a length for the subframes, a switch for one exposure after another, and a button for one more', () => {
+    open();
+    act(() =>
+      S().setReading({
+        exposure: { seconds: 50 },
+        stack: { exposure: { seconds: 50 }, subframes: 4, filters: 3 },
+        stretch: { black: 0, white: 1000, curve: 'linear' },
+        histograms: [],
+      }),
+    );
+    expect(panel().textContent).toContain('3 colours × 4 × 50.0 s = 10 min 00 s');
+    pick('Subframes', 'Set');
+    expect(settingsOf(S())).toMatchObject({ subframe: 50, exposure: 'auto' });
+    pick('Integration', 'Set');
+    expect(settingsOf(S()).exposure).toEqual({ seconds: 200 });
+    // A long one stays, until it is chosen otherwise.
+    const repeat = within(panel()).getByRole('checkbox', { name: 'Repeat' }) as HTMLInputElement;
+    expect([repeat.checked, settingsOf(S()).repeat]).toEqual([false, null]);
+    fireEvent.click(repeat);
+    expect([repeat.checked, settingsOf(S()).repeat]).toEqual([true, true]);
+    const { asked } = S();
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Expose again' }));
+    expect(S().asked).toBe(asked + 1);
+  });
+
   it('starts what is set by hand from what Auto came to, and shows the histogram in words', () => {
     open();
     const h = histogramOf([0, 100, 32_500], 65_000);
     act(() =>
       S().setReading({
         exposure: { seconds: 0.52, darkFilters: 3 },
+        stack: { exposure: { seconds: 0.52, darkFilters: 3 }, subframes: 1, filters: 1 },
         auto: { end: 'full', burns: null },
         stretch: { black: 3, white: 32_500, curve: 'linear' },
         histograms: [h, h, h],
@@ -395,6 +421,22 @@ describe('the picture (sprint 16e)', () => {
     expect(screen.queryByTestId('sensor-placeholder')).toBeNull();
   });
 
+  it('says how far an exposure is, with a bar, and then what it was', () => {
+    render(<AppShell />);
+    act(() => void key('s'));
+    const stack = { exposure: { seconds: 50 }, subframes: 4, filters: 3 };
+    const t = useWorld.getState().world.clock.t;
+    act(() => S().setTaking({ stack, began: t - 210, ended: null }));
+    const bar = screen.getByRole('progressbar', { name: 'Exposure' });
+    expect(bar.getAttribute('aria-valuenow')).toBe('35');
+    expect(screen.getByTestId('sensor-exposure').textContent).toContain('subframe 2 of 4, green');
+    act(() => S().setTaking({ stack, began: t - 600, ended: t }));
+    expect(screen.queryByRole('progressbar', { name: 'Exposure' })).toBeNull();
+    expect(screen.getByTestId('sensor-exposure').textContent).toMatch(
+      /^Exposure of 3 colours × 4 × 50\.0 s = 10 min 00 s, ended \d{4}-/,
+    );
+  });
+
   it('of heat has a legend, and a scale that can be set in kelvin', async () => {
     const user = userEvent.setup();
     render(<AppShell />);
@@ -410,6 +452,7 @@ describe('the picture (sprint 16e)', () => {
     act(() =>
       S().setReading({
         exposure: { seconds: 1e-9 },
+        stack: { exposure: { seconds: 1e-9 }, subframes: 1, filters: 1 },
         stretch: { black: 0, white: 1000, curve: 'linear' },
         histograms: [histogramOf([0, 10, 20], 200_000)],
         heat,

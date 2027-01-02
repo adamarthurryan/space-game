@@ -42,6 +42,8 @@ export interface Camera {
   field: { width: number; height: number };
   /** Seconds: the shortest exposure it can make of a whole frame. */
   shortest: number;
+  /** Seconds that it takes to read a whole frame out: how soon one exposure can follow another (step 14d). */
+  readout: number;
 }
 
 export interface Telescope {
@@ -108,9 +110,10 @@ const fullFrame = (focalLength: number): Camera => ({
   pixel: 3.76e-6 / focalLength,
   field: { width: 0.036 / focalLength, height: 0.024 / focalLength },
   shortest: 32e-6,
+  readout: 1 / 6.3,
 });
 const FULL_FRAME =
-  'A full-frame camera, ZWO ASI6200 with the Sony IMX455 sensor: 36 × 24 mm in pixels of 3.76 µm, exposures from 32 µs (ZWO, ASI6200 Manual 1.4).';
+  'A full-frame camera, ZWO ASI6200 with the Sony IMX455 sensor: 36 × 24 mm in pixels of 3.76 µm, exposures from 32 µs (ZWO, ASI6200 Manual 1.4), 6.3 whole frames a second (ZWO, ASI6200 product page, its later model).';
 
 /**
  * The share of a black body's light at 8 to 12 µm that a telescope's mirrors give off: 2% for each coated in gold (Keski-Kuha 2012, as the Origins
@@ -161,11 +164,13 @@ export const TELESCOPES: readonly Telescope[] = [
         pixel: 59.749e-6,
         field: { width: 3.5 * DEG, height: 3.5 * DEG },
         shortest: 5e-3,
+        readout: 50.525,
       },
       thermal: {
         pixel: 0.25e-3,
         field: { width: 80e-3, height: 60e-3 },
         shortest: 1 / 30,
+        readout: 1 / 30,
       },
     },
     cooling: 'active',
@@ -176,7 +181,7 @@ export const TELESCOPES: readonly Telescope[] = [
     source:
       "Cassini's wide-angle camera: 200 mm at f/3.5, 3.5° square, from 380 nm (NASA, Cassini Imaging Science Subsystem). One set of mirrors for light and heat, to 14.9 µm, as in THEMIS on Mars Odyssey (Christensen et al. 2004, Space Sci. Rev. 110, 85). Cooled to 100 K, as the infrared detector of L'Ralph on Lucy is (Olkin et al. 2021, arXiv:2104.04575): that its optics are so cold too is our assumption.",
     camerasSource:
-      "Light: 1,024 pixels a side of 59.749 µrad, exposures from 5 ms (NASA Planetary Data System, Cassini ISS wide-angle camera description). Heat: THEMIS's, 320 × 240 pixels of 0.25 mrad, which takes 30 frames a second (Christensen et al. 2004); that one frame is as long as their interval is our assumption.",
+      "Light: 1,024 pixels a side of 59.749 µrad, exposures from 5 ms (NASA Planetary Data System, Cassini ISS wide-angle camera description). Heat: THEMIS's, 320 × 240 pixels of 0.25 mrad, which takes 30 frames a second (Christensen et al. 2004); that one frame is as long as their interval is our assumption. A whole frame of light is read out and sent in 50.525 s, at the usual rate (Cassini ISS Data User's Guide, 2018).",
   },
   {
     id: 'refractor-100mm',
@@ -218,6 +223,7 @@ export const TELESCOPES: readonly Telescope[] = [
         pixel: 0.389 * ARCSEC,
         field: { width: 26.6 * ARCMIN, height: 26.6 * ARCMIN },
         shortest: 0.13,
+        readout: 28,
       },
     },
     cooling: 'warm',
@@ -228,7 +234,7 @@ export const TELESCOPES: readonly Telescope[] = [
     source:
       "Las Cumbres Observatory's 1 m telescopes, f/7.95 by the 0.389″ that a pixel of 15 µm covers, mirrors of aluminium under quartz, with the Sinistro camera, 26.6′ square (Las Cumbres Observatory, 1-meter specifications and Sinistro; Brown et al. 2013, arXiv:1305.2437). The range and the temperature are our estimates.",
     camerasSource:
-      "Sinistro: pixels of 0.389″, coarser than the mirror's finest detail, as they are made for the air's blur. No shortest exposure was found for it: 0.13 s is how long its shutter's disc takes to move (Las Cumbres Observatory, shutter tuning), our assumption.",
+      "Sinistro: pixels of 0.389″, coarser than the mirror's finest detail, as they are made for the air's blur. No shortest exposure was found for it: 0.13 s is how long its shutter's disc takes to move (Las Cumbres Observatory, shutter tuning), our assumption. 28 s from one frame to the next (Las Cumbres Observatory, Sinistro).",
   },
   {
     id: 'hubble-class',
@@ -240,6 +246,7 @@ export const TELESCOPES: readonly Telescope[] = [
         pixel: 0.0395 * ARCSEC,
         field: { width: 162 * ARCSEC, height: 162 * ARCSEC },
         shortest: 0.5,
+        readout: 96,
       },
     },
     cooling: 'warm',
@@ -250,7 +257,7 @@ export const TELESCOPES: readonly Telescope[] = [
     source:
       "Hubble: f/24, 0.11 to 3 µm, where its own heat sets the end (STScI, HST Primer, an older edition: today's starts at 0.09); mirrors kept at 21 °C (NASA, Hubble's optics); the field of Wide Field Camera 3, 162″ square (STScI, WFC3 performance).",
     camerasSource:
-      'The visible channel of Wide Field Camera 3: pixels of 0.0395″, exposures from 0.5 s (STScI, WFC3 Instrument Handbook, 2.2 and 6.2).',
+      'The visible channel of Wide Field Camera 3: pixels of 0.0395″, exposures from 0.5 s, and 96 s to read a whole frame out (STScI, WFC3 Instrument Handbook, 2.2, 6.2 and 6.7).',
   },
   {
     id: 'roman-class',
@@ -262,6 +269,7 @@ export const TELESCOPES: readonly Telescope[] = [
         pixel: 0.11 * ARCSEC,
         field: { width: 2800 * ARCSEC, height: 1400 * ARCSEC },
         shortest: 3.16,
+        readout: 3.16,
       },
     },
     cooling: 'passive',
@@ -272,7 +280,7 @@ export const TELESCOPES: readonly Telescope[] = [
     source:
       "Roman: 2.4 m, f/7.9, mirrors at 265 K (NASA Goddard, Roman observatory technical parameters); the Wide Field Instrument's field, 2,800 by 1,400″ with its gaps, and 0.48 to 2.3 µm (STScI, Description of the WFI). Ours starts at 0.4 µm, to pass the blue band.",
     camerasSource:
-      'The Wide Field Instrument: pixels of 0.11″, one of its frames read in 3.16 s, the least there is (STScI, Roman documentation, Description of the WFI and Imaging MultiAccum Tables). Its detectors see infrared light too: ours is the CCD that all telescopes here have.',
+      'The Wide Field Instrument: pixels of 0.11″, one of its frames read in 3.16 s, the least there is (STScI, Roman documentation, Description of the WFI and Imaging MultiAccum Tables). Its detectors see infrared light too: ours is the CCD that all telescopes here have. That an exposure follows another after one such frame is our assumption.',
   },
   {
     id: 'webb-class',
@@ -284,11 +292,13 @@ export const TELESCOPES: readonly Telescope[] = [
         pixel: 0.031 * ARCSEC,
         field: { width: 5.1 * ARCMIN, height: 2.2 * ARCMIN },
         shortest: 10.737,
+        readout: 10.737,
       },
       thermal: {
         pixel: 0.11 * ARCSEC,
         field: { width: 74 * ARCSEC, height: 113 * ARCSEC },
         shortest: 2.775,
+        readout: 2.775,
       },
     },
     cooling: 'passive',
@@ -299,7 +309,7 @@ export const TELESCOPES: readonly Telescope[] = [
     source:
       'Webb: 6.5 m, f/20 (STScI, JWST Telescope); mirrors at 34 to 55 K behind its sunshield (NASA, Is Webb at its final temperature?, 2022); 0.6 to 28.5 µm, as its mirrors are of gold, which takes in green and blue light (NASA, Webb fact sheet). So it has the red filter alone: no colour, and no use for an eye.',
     camerasSource:
-      "Light: NIRCam's two fields of 2.2′ and the 44″ between them (STScI, NIRCam Field of View), taken as one; pixels of 0.031″, a whole frame read in 10.737 s (STScI, NIRCam Detector Subarrays). Heat: MIRI's imager, 0.11″ and 74 × 113″, a whole frame in 2.775 s (STScI, MIRI Imaging). Both are faster with a part of the frame, which ours don't do.",
+      "Light: NIRCam's two fields of 2.2′ and the 44″ between them (STScI, NIRCam Field of View), taken as one; pixels of 0.031″, a whole frame read in 10.737 s (STScI, NIRCam Detector Subarrays). Heat: MIRI's imager, 0.11″ and 74 × 113″, a whole frame in 2.775 s (STScI, MIRI Imaging). Both are faster with a part of the frame, which ours don't do. That an exposure follows another after one such frame, to clear it, is our assumption.",
   },
   {
     id: 'class-8m',
@@ -311,6 +321,7 @@ export const TELESCOPES: readonly Telescope[] = [
         pixel: 0.0096 * ARCSEC,
         field: { width: 5.5 * ARCMIN, height: 5.5 * ARCMIN },
         shortest: 0.0383,
+        readout: 0.0383,
       },
     },
     cooling: 'warm',
@@ -321,7 +332,7 @@ export const TELESCOPES: readonly Telescope[] = [
     source:
       'Gemini: 8.1 m, a focal length of 128.12 m (Gemini Observatory, telescope optics); mirrors of protected silver, good from 0.4 µm (SPIE 9906, 990632, 2016). Those in Hawaii stand in air of 1.3 °C on average (Maunakea; arXiv:2508.00245), and ours is as warm: an assumption, as it is in space.',
     camerasSource:
-      "Two of Gemini's cameras in one, which nobody has built: the pixels of its speckle cameras, 0.0096″, as sharp as the mirror is, and their shortest exposure of a whole frame, 38.3 ms (Scott et al. 2021, Front. Astron. Space Sci. 8, 716560), over the 5.5′ of its GMOS (Gemini Observatory). GMOS's own pixels are 0.08″, for the air's blur.",
+      "Two of Gemini's cameras in one, which nobody has built: the pixels of its speckle cameras, 0.0096″, as sharp as the mirror is, and their shortest exposure of a whole frame, 38.3 ms (Scott et al. 2021, Front. Astron. Space Sci. 8, 716560), over the 5.5′ of its GMOS (Gemini Observatory). GMOS's own pixels are 0.08″, for the air's blur. That frames follow each other as fast as the shortest is our assumption.",
   },
   {
     id: 'class-30m',
@@ -333,11 +344,13 @@ export const TELESCOPES: readonly Telescope[] = [
         pixel: 0.004 * ARCSEC,
         field: { width: 8.3 * ARCMIN, height: 3 * ARCMIN },
         shortest: 0.72,
+        readout: 0.72,
       },
       thermal: {
         pixel: 0.029 * ARCSEC,
         field: { width: 30 * ARCSEC, height: 30 * ARCSEC },
         shortest: 1 / 150,
+        readout: 1 / 150,
       },
     },
     cooling: 'passive',
@@ -348,7 +361,7 @@ export const TELESCOPES: readonly Telescope[] = [
     source:
       "The Thirty Meter Telescope: 30 m, a combined focal length of 450 m, 0.31 to 28 µm (National Astronomical Observatory of Japan, TMT); the field of its wide-field spectrometer, 8.3 by 3′ (TMT Detailed Science Case, arXiv:1505.01195). That one stands on warm ground. Ours is in space, and as cold as Webb's behind a sunshield: our assumption.",
     camerasSource:
-      "Planned ones, none built. Light: the pixels of IRIS, 0.004″ (arXiv:1808.07495), read in 0.72 s (IRIS data rates, by its makers' sums), over the whole of that spectrometer's field, where IRIS takes in 34″: our assumption. Heat: MICHI, some 30″ on 1,024 pixels a side, so 0.029″ each (Packham, TMT Science Forum 2017), of a kind that is read up to 150 times a second (ESO, Aquarius).",
+      "Planned ones, none built. Light: the pixels of IRIS, 0.004″ (arXiv:1808.07495), read in 0.72 s (IRIS data rates, by its makers' sums), over the whole of that spectrometer's field, where IRIS takes in 34″: our assumption. Heat: MICHI, some 30″ on 1,024 pixels a side, so 0.029″ each (Packham, TMT Science Forum 2017), of a kind that is read up to 150 times a second (ESO, Aquarius). Those are the times that a readout takes too.",
   },
 ];
 

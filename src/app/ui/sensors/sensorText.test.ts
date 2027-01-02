@@ -27,7 +27,9 @@ import {
   parseExposure,
   parseSkyAngle,
   parseTemperature,
+  progressText,
   scaleRefusal,
+  stackText,
   scaleTicks,
   SENSOR_HINT,
   sensorRefusal,
@@ -135,6 +137,7 @@ describe('the automatic exposure (step 14c)', () => {
     autoText(
       {
         exposure: { seconds: 2 },
+        stack: { exposure: { seconds: 2 }, subframes: 1, filters: 1 },
         auto: { end, burns },
         stretch: { black: 0, white: 1, curve: 'linear' },
         histograms: [h],
@@ -367,5 +370,20 @@ describe("the eye's rows", () => {
     ]);
     expect(values(0.02, 'dazzled')[2]).toBe('Some 20% of it');
     expect(values(0)[1]).toBe('none');
+  });
+});
+
+describe('exposures in game time (sprint 16e’s step 14d)', () => {
+  it('says what one is made of and how far it is', () => {
+    expect(stackText({ exposure: { seconds: 0.004 }, subframes: 1, filters: 1 })).toBe('4.00 ms');
+    const stack = { exposure: { seconds: 50 }, subframes: 4, filters: 3 };
+    expect(stackText(stack)).toBe('3 colours × 4 × 50.0 s = 10 min 00 s');
+    expect(progressText({ stack, began: 1000 }, 1210)).toEqual({
+      share: 0.35,
+      text: 'Exposing, 3 min 30 s of 10 min 00 s: subframe 2 of 4, green',
+    });
+    // A clock that stands at its beginning, and one past its end.
+    expect(progressText({ stack, began: 1000 }, 1000).text).toContain('0 s of');
+    expect(progressText({ stack, began: 1000 }, 1e6).share).toBe(1);
   });
 });

@@ -108,6 +108,10 @@ export function clockFrozen(): boolean {
   return frozen === true;
 }
 
+/** Whether exposures end as they begin, whatever time they take (`sensorsAtOnce`; always false in production). */
+let atOnce = false;
+export const exposedAtOnce = (): boolean => atOnce;
+
 /** Called by the clock stage when the warp dropped to ×1 this frame. */
 export function noteDrop(t: number, reason: 'event' | 'alarm' | 'arrival'): void {
   if (!import.meta.env.DEV) return;
@@ -849,6 +853,14 @@ function createProbes() {
     /** Holds the grain of the sensors view's pictures still, by a whole number, or with null lets it go. */
     holdGrain(seed: number | null) {
       sources.sensorPicture?.hold(seed);
+    },
+    /**
+     * Has every exposure of the sensors view done as it begins, for the time that ends then, as it was before exposures took game time (sprint 16e's step 14d): for
+     * checks of what a picture holds, with the clock stopped.
+     */
+    sensorsAtOnce(on: boolean) {
+      atOnce = on;
+      sources.sensorPicture?.hold(null);
     },
     sensorsStore: useSensors,
     saves: useSaves,

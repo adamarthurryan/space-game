@@ -55,13 +55,17 @@ export function balanceOf(
   return balance === 'each' && r && g && b ? evenOut([r.mean, g.mean, b.mean]) : [1, 1, 1];
 }
 
+/** A choice, by the pictures: a pixel at the noise's own height is then a fiftieth of white, and a light ten times over it a fifth, which still shows well. */
+export const OVER_NOISE = 50;
+
 /**
  * White at the fullest pixel and black at the emptiest, in a straight line, so that the picture's light is the world's. A
  * thin crescent thus leaves its night side dark: to see that, expose for it, or take the log curve. Black is never over half of
- * white (a choice): an even cloud deck filling the view would else be all grain.
+ * white (a choice): an even cloud deck filling the view would else be all grain. And white is at least `OVER_NOISE` times the `noise` of an empty pixel,
+ * so that a sky with nothing in it is dark, with a faint grain (sprint 16e's step 14d).
  */
-export function autoStretch({ least, most }: Histogram): Stretch {
-  const white = Math.max(1, most);
+export function autoStretch({ least, most }: Histogram, noise = 0): Stretch {
+  const white = Math.max(1, most, OVER_NOISE * noise);
   return { black: Math.min(Math.max(0, least), white / 2), white, curve: 'linear' };
 }
 
@@ -78,16 +82,23 @@ export function shown(value: number, { black, white, curve }: Stretch): number {
 }
 
 /** The stretch of a colour picture: one for its three bands, so that it changes no colour, each balanced first. */
-export function autoStretchOf(histograms: readonly Histogram[], balance: Bands): Stretch {
+export function autoStretchOf(
+  histograms: readonly Histogram[],
+  balance: Bands,
+  noise = 0,
+): Stretch {
   const [first] = histograms;
-  if (histograms.length < 3) return autoStretch(first!);
+  if (histograms.length < 3) return autoStretch(first!, noise);
   const of = (end: 'least' | 'most') => histograms.map((h, k) => h[end] * balance[k]!);
-  return autoStretch({
-    ...first!,
-    least: Math.min(...of('least')),
-    // Past a full well there is nothing to show.
-    most: Math.min(first!.fullWell, Math.max(...of('most'))),
-  });
+  return autoStretch(
+    {
+      ...first!,
+      least: Math.min(...of('least')),
+      // Past a full well there is nothing to show.
+      most: Math.min(first!.fullWell, Math.max(...of('most'))),
+    },
+    noise * Math.max(...balance),
+  );
 }
 
 /** The histogram of a picture's counts. One under 0, which read noise makes, is in the first step, and over the well in the last. */

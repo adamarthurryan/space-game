@@ -29,6 +29,7 @@ import {
   type HeatReading,
   type HeatScale,
   type Histogram,
+  type Stack,
   type Stretch,
   type View,
 } from '../../model/sensing';
@@ -84,7 +85,12 @@ export const REGION = 0.1;
 /** One sensor's settings on one ship: kept while the game is open. */
 export interface SensorSettings {
   filter: FilterId;
+  /** How long each filter gathers light in all (`seconds`), and the dark filters. */
   exposure: 'auto' | Exposure;
+  /** Seconds: how long one subframe of it is (step 14d). */
+  subframe: 'auto' | number;
+  /** Whether exposures follow one another; null until it is chosen: then only those that are done at the first look do (`repeats`). */
+  repeat: boolean | null;
   stretch: 'auto' | Stretch;
   balance: Balance;
   /** The thermal sensor's: which temperatures its colours go from and to. */
@@ -97,13 +103,23 @@ export interface SensorSettings {
  * picture of this sensor's.
  */
 export interface SensorReading {
+  /** One subframe's, and the stack that it is of. */
   exposure: Exposure;
+  stack: Stack;
   /** What ended the exposure, if it was automatic, and whether a star, or lava in heat, was left to burn out; absent if it was set by hand. */
   auto?: { end: AutoEnd; burns: 'star' | 'lava' | null };
   stretch: Stretch;
   histograms: readonly Histogram[];
   /** The thermal sensor's temperatures; absent on another's. */
   heat?: HeatReading;
+}
+
+/** The exposure being taken, or the one that was finished last (sprint 16e's step 14d): written as it begins and as it ends. Game time, seconds. */
+export interface Taking {
+  stack: Stack;
+  began: number;
+  /** Null while it is under way. */
+  ended: number | null;
 }
 
 /** How the eye at the eyepiece fares, for the panel: written as `SensorReading` is, and null but while the eye has a picture. */
@@ -119,6 +135,12 @@ interface SensorsStore extends SensorsState {
   setAspect(aspect: number): void;
   reading: SensorReading | null;
   setReading(reading: SensorReading | null): void;
+  taking: Taking | null;
+  setTaking(taking: Taking | null): void;
+  /** How many times a new exposure was asked for, of what is looked at already. */
+  asked: number;
+  /** Ends the exposure, or takes the finished one's place with a new one. */
+  exposeAnew(): void;
   eye: EyeReading | null;
   setEye(eye: EyeReading | null): void;
   /** Selects the ship whose telescopes are looked through. A destroyed one is refused. */
@@ -182,6 +204,8 @@ const defaults = (telescope: Telescope, sensor: Sensor): SensorSettings => ({
   // Colour where there is, and else the light there is most of.
   filter: FIRST_FILTERS.find((f) => filtersOf(telescope, sensor).includes(f))!,
   exposure: 'auto',
+  subframe: 'auto',
+  repeat: null,
   stretch: 'auto',
   balance: 'star',
   scale: 'auto',
@@ -343,13 +367,17 @@ const withTarget = (state: SensorsState, id: BodyId): SensorsState =>
 export const useSensors = create<SensorsStore>()((set) => {
   /** Every change of what is looked at, or through, ends the reading: it is another picture's. */
   const look = (f: (s: SensorsState) => SensorsState) =>
-    set((s) => ({ ...f(s), gliding: null, reading: null, eye: null }));
+    set((s) => ({ ...f(s), gliding: null, reading: null, taking: null, eye: null }));
   return {
     ...START,
     aspect: 1,
     setAspect: (aspect) => set({ aspect }),
     reading: null,
     setReading: (reading) => set({ reading }),
+    taking: null,
+    setTaking: (taking) => set({ taking }),
+    asked: 0,
+    exposeAnew: () => set((s) => ({ asked: s.asked + 1 })),
     eye: null,
     setEye: (eye) => set({ eye }),
     selectShip: (id) => {
@@ -370,7 +398,10 @@ export const useSensors = create<SensorsStore>()((set) => {
       ),
     // Another filter's picture is another reading, and of other bands.
     change: (settings) =>
-      set((s) => ({ ...written(s, settings), ...('filter' in settings ? { reading: null } : {}) })),
+      set((s) => ({
+        ...written(s, settings),
+        ...('filter' in settings ? { reading: null, taking: null } : {}),
+      })),
     setView: (view) => set((s) => ({ ...written(s, { view }), gliding: null })),
     glideTo: (view) => set((s) => easing(s, view)),
     setRegion: (region) => set((s) => written(s, { region })),
@@ -423,4 +454,4 @@ export function viewThroughTelescope(target: BodyId): boolean {
   );
 }
 
-onWorldReplaced(() => useSensors.setState({ ...START, reading: null, eye: null }));
+onWorldReplaced(() => useSensors.setState({ ...START, reading: null, taking: null, eye: null }));

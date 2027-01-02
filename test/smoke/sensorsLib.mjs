@@ -1,4 +1,4 @@
-// What the parts of the sensors view's smoke check share (sprint 16e): `sensors-shell.mjs`, `-picture`, `-points`, `-eye`, `-heat`, `-smear`, `-edge`, `-pixels` and `-auto`. Each
+// What the parts of the sensors view's smoke check share (sprint 16e): `sensors-shell.mjs`, `-picture`, `-points`, `-eye`, `-heat`, `-smear`, `-edge`, `-pixels`, `-auto` and `-stack`. Each
 // opens a page and a scene of its own, so a change is checked by the parts that it touches, and the whole suite runs them side by side.
 // `node test/smoke/run.mjs sensors` runs them all, and `node test/smoke/run.mjs sensors-heat` one.
 
@@ -34,7 +34,7 @@ export async function openMap(page) {
   await page.goto(url);
   await page.waitForFunction(() => window.__spaceGame?.mapDraws() > 3);
 }
-/** …and its sensors view, with the clock stopped and the grain held still. */
+/** …and its sensors view, with the clock stopped, the grain held still, and exposures done as they begin (step 14d), but where it is the time they take that is checked. */
 export async function openSensors(page) {
   await openMap(page);
   await page.evaluate(() => {
@@ -43,7 +43,10 @@ export async function openSensors(page) {
   });
   await page.keyboard.press('s');
   await until(async () => (await sensors(page)).picture);
-  await page.evaluate(() => window.__spaceGame.holdGrain(7));
+  await page.evaluate(() => {
+    window.__spaceGame.sensorsAtOnce(true);
+    window.__spaceGame.holdGrain(7);
+  });
 }
 /** The window for what measures places and ratios about the middle of the picture, which is as high as ever and little over half as wide. */
 export const narrow = (page) => page.setViewportSize({ width: 1000, height: 800 });
@@ -70,7 +73,14 @@ export const lookFrom = (page, parent, km, phase, target, telescope, settings = 
       s.selectShip(made.value);
       s.setTarget(target);
       s.setTelescope(telescope);
-      s.change({ exposure: 'auto', stretch: 'auto', filter: 'colour', ...settings });
+      s.change({
+        exposure: 'auto',
+        subframe: 'auto',
+        repeat: null,
+        stretch: 'auto',
+        filter: 'colour',
+        ...settings,
+      });
       s.frameTarget();
       s.stepGlide(Infinity);
       return made.value;
@@ -85,10 +95,11 @@ export async function drawn(page) {
   });
   return sensors(page);
 }
-/** …with an exposure set, by its time and its dark filters. */
+/** …with an exposure set, by its time and its dark filters: one subframe. */
 export async function expose(page, seconds, darkFilters = 0) {
   await page.evaluate(
-    (exposure) => window.__spaceGame.sensorsStore.getState().change({ exposure }),
+    (exposure) =>
+      window.__spaceGame.sensorsStore.getState().change({ exposure, subframe: exposure.seconds }),
     { seconds, darkFilters },
   );
   return drawn(page);

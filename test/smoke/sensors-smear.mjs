@@ -5,6 +5,9 @@
 import { smoke } from './lib.mjs';
 import { drawn, expose, lookFrom, narrow, openSensors, wide } from './sensorsLib.mjs';
 
+/** Through one filter: a colour picture's three take turns, so it takes three times as long (step 14d). */
+const ONE = { filter: 'green' };
+
 /** Smear (step 14), measured in the picture and worked out by hand from a day's length and an orbit. */
 async function theSmear(page, check) {
   const find = (s, id) => s.picture.seen.find((b) => b.id === id);
@@ -48,7 +51,7 @@ async function theSmear(page, check) {
     ['jupiter', 1_500_000, 'ccd', 200, 35_730],
     ['earth', 120_000, 'thermal', 600, 86_164],
   ]) {
-    await lookFrom(page, id, km, 20, id, 'close-range-camera');
+    await lookFrom(page, id, km, 20, id, 'close-range-camera', ONE);
     await page.evaluate((sensor) => {
       const s = window.__spaceGame.sensorsStore.getState();
       s.setSensor(sensor);
@@ -75,7 +78,7 @@ async function theSmear(page, check) {
   await wide(page);
   // Io beside Jupiter, which the telescope follows: from a side on which it stands well clear of it. By hand: 421,800 km from Jupiter (JPL's mean elements) it
   // goes at √(GM/a) = 17.33 km/s, and its trail is the angle between where it is as the exposure begins and as it ends.
-  await lookFrom(page, 'jupiter', 25_000_000, 15, 'jupiter', 'refractor-100mm');
+  await lookFrom(page, 'jupiter', 25_000_000, 15, 'jupiter', 'refractor-100mm', ONE);
   await page.evaluate(() =>
     window.__spaceGame.sensorsStore.getState().setView({ field: 0.03, offset: [0, 0] }),
   );
@@ -135,13 +138,13 @@ async function theSmear(page, check) {
   // The ship's own motion is in it too, since look 2. One that goes by the Moon at 5 km/s, 20,000 km off, goes 90 km in 18 s; and one in a round orbit 400 km up
   // goes at √(GM/r) = 1.514 km/s. The telescope keeps the Moon in the middle, which then turns by as much as the ship goes round it: the ground in the middle of
   // the disc goes that angle times the radius over the height, as it looks from there. Its path begins
-  // now, at the end of the exposure: it is taken to have come as it goes.
-  for (const [name, away, v, seconds] of [
-    ['passed at 5 km/s', 20_000, 5, 18],
-    ['from 400 km up', 2137.4, 1.5145, 1],
+  // now, at the end of the exposure: it is taken to have come as it goes. The second is in colour, and so goes on for three times as long (step 14d).
+  for (const [name, away, v, seconds, filter, filters] of [
+    ['passed at 5 km/s', 20_000, 5, 18, 'green', 1],
+    ['from 400 km up', 2137.4, 1.5145, 1, 'colour', 3],
   ]) {
     await page.evaluate(
-      async ([away, v]) => {
+      async ([away, v, filter]) => {
         const g = window.__spaceGame;
         const { world, spawnShip } = g.world.getState();
         const made = spawnShip({
@@ -157,23 +160,24 @@ async function theSmear(page, check) {
         const s = g.sensorsStore.getState();
         s.selectShip(made.value);
         s.setTarget('moon');
+        s.change({ filter });
         s.frameTarget();
       },
-      [away, v],
+      [away, v, filter],
     );
     const s = await expose(page, seconds);
     const moon = find(s, 'moon');
     const pixel = s.view.field / 1024;
-    const px = (((v * seconds) / away) * 1737.4) / (away - 1737.4) / pixel;
+    const px = (((v * seconds * filters) / away) * 1737.4) / (away - 1737.4) / pixel;
     check(
       Math.abs(moon.moved / px - 1) < 0.1 &&
         moon.moments > 1 &&
         Math.hypot(moon.x - s.picture.width / 2, moon.y - 512) < 1e-3,
-      `10. the Moon ${name} turns its side to the ship by ${moon.moved.toFixed(2)} px in ${seconds} s, ${px.toFixed(2)} by hand, and stays in the middle (${moon.moments} moments)`,
+      `10. the Moon ${name} turns its side to the ship by ${moon.moved.toFixed(2)} px in ${filters} × ${seconds} s, ${px.toFixed(2)} by hand, and stays in the middle (${moon.moments} moments)`,
     );
   }
   // An hour from a low orbit, over the night side: the Sun was in sight meanwhile, and is behind the Earth at its end. It doesn't shine through.
-  await lookFrom(page, 'earth', 6778, 180, 'earth', 'hubble-class');
+  await lookFrom(page, 'earth', 6778, 180, 'earth', 'hubble-class', ONE);
   await page.evaluate(async () => {
     const g = window.__spaceGame;
     const { shipPointAt } = await import('/src/model/sim/world.ts');

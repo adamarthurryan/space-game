@@ -33,6 +33,20 @@
   font-size: var(--font-size-small);
 }
 
+/* How far along an exposure is. */
+.track {
+  height: 4px;
+  margin-top: var(--space-1);
+  background: var(--color-border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.track > div {
+  height: 100%;
+  background: var(--color-accent);
+}
+
 .placeholder {
   position: absolute;
   inset: 0;

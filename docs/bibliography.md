@@ -6,7 +6,7 @@ The outside sources the project has consulted, with the facts taken from each an
 
 Entry status, where it isn't plain "found": **likely** means a fitting record, but the citation in the repository is too thin to be sure it is the one meant; **not found**; **not a single source**.
 
-619 entries: 547 found, 53 likely, 2 not found, 17 not a single source; 377 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
+621 entries: 549 found, 53 likely, 2 not found, 17 not a single source; 379 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
 
 ## 0-9
 
@@ -3387,6 +3387,7 @@ Open access: <https://lco.global/observatory/instruments/sinistro/>
 *Note:* Page opened. It gives the field as 26.5′ square; 26.6′, as the game has, is from Brown 2013.
 
 - The Sinistro camera has 15 µm pixels of 0.389″, which makes its telescope f/7.95 (worked out for the game).
+- From one whole frame to the next take 28.0 s, reading it out included.
 
 Used in: `src/foundation/content/telescopes.ts`
 
@@ -4936,6 +4937,18 @@ Passey, Shoemaker (1982). Craters and basins on Ganymede and Callisto: Morpholog
 
 Used in: `planning/sprint-16c.md`, `src/generation/systems/evolution/processes.ts`
 
+### PDS Cassini ISS user guide
+
+NASA Planetary Data System, Cartography and Imaging Sciences Node (2018). Cassini ISS Data User's Guide.
+
+Open access: <https://pds-imaging.jpl.nasa.gov/documentation/iss_data_user_guide_180916.pdf>
+
+*Note:* Opened, and this figure seen in its text; not read through.
+
+- A whole picture of 12 bits by Cassini's cameras takes a readout window of 50.525 s at the usual rate of 24 packets a second (100.525 s at the most).
+
+Used in: `src/foundation/content/telescopes.ts`
+
 ### PDS Cassini ISS wide-angle camera
 
 NASA Planetary Data System, Ring-Moon Systems Node. Cassini ISS wide-angle camera, instrument description.
@@ -6179,11 +6192,12 @@ Space Telescope Science Institute. Wide Field Camera 3 Instrument Handbook, chap
 
 Open access: <https://hst-docs.stsci.edu/wfc3ihb>
 
-*Note:* Sections 2.2, 3.3, 5.4 and 6.2 opened, and the electrons, the read noise and the exposures seen there. The 69% and the 10.5 were not found in the text, which has both as charts.
+*Note:* Sections 2.2, 3.3, 5.4, 6.2 and 6.7 opened, and the electrons, the read noise and the exposures seen there. The 69% and the 10.5 were not found in the text, which has both as charts.
 
 - The visible channel (UVIS): 200 to 1,000 nm, 69% of the light used at 600 nm, 63,000 to 72,000 electrons a pixel, 3.1 of read noise, some 10.5 an hour in the dark.
 - Its exposures are of 0.5 to 3,600 s (6.2).
 - Its pixels are 0.0395″ on a side (2.2).
+- A whole frame of both chips is read out in 96 s (6.7).
 
 Used in: `src/foundation/content/telescopes.ts`, `src/model/sensing/ccd.ts`
 
@@ -7256,6 +7270,18 @@ Open access: <https://i.zwoastro.com/zwo-website/manuals/ASI6200_Manual_EN_v1.4.
 *Note:* Read for these figures.
 
 - A full-frame camera, 36 × 24 mm, with the Sony IMX455 sensor: pixels of 3.76 µm, exposures of 32 µs to 2,000 s.
+
+Used in: `src/foundation/content/telescopes.ts`
+
+### ZWO ASI6200 page
+
+ZWO. ASI6200, product page.
+
+Open access: <https://www.zwoastro.com/product/asi6200>
+
+*Note:* Page opened, and the figure seen in its table, for the later model (P25). Shops give from 2 to 9 for the camera.
+
+- The ASI6200 takes 6.3 frames a second.
 
 Used in: `src/foundation/content/telescopes.ts`
 

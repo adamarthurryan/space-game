@@ -116,6 +116,14 @@
   cursor: pointer;
 }
 
+/* A switch and its word. */
+.check {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  margin-top: var(--space-1);
+}
+
 .button {
   margin-top: var(--space-1);
 }

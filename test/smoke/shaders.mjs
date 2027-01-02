@@ -442,6 +442,44 @@ const TWINS = [
     },
   },
   {
+    name: 'sensors: what a slice of an exposure adds',
+    // Electrons in a whole subframe, where in an exposure of 400 subframes it begins and ends (in subframes), and the chance.
+    cases: [0, 40, 30_000, 90_000].flatMap((n) =>
+      [
+        [0, 0.3],
+        [0.3, 0.7],
+        [0.6, 2.4],
+        [5, 6],
+        [7.5, 400],
+      ].flatMap(([from, to]) => [-2, 0, 1.5].map((chance) => [n, from, to, chance])),
+    ),
+    async setup() {
+      const { STACK } = await import('/src/app/render/sensor/sensorPasses.ts');
+      const { addedBy, sliceOf, worthOf } = await import('/src/model/sensing/index.ts');
+      const sensor = { readNoise: 3.1 };
+      const [unwanted, room, many] = [50, 60_000, 4];
+      const stack = { exposure: { seconds: 1 }, subframes: 400, filters: 1 };
+      return {
+        code: STACK,
+        // The slice is worked out here as `sliceOf` does it: the passes are given it.
+        main: `
+          float open = floor( a.y );
+          float part = a.y - open;
+          float last = floor( a.z );
+          bool within = part > 0.0 && last == open;
+          float rest = part > 0.0 ? 1.0 : 0.0;
+          vec4 s = within ? vec4( part, a.z - open, 0.0, 0.0 ) : vec4( part, rest, last - open - rest, a.z - last );
+          float noise = 50.0 * ( a.z - a.y ) + ( ceil( a.z ) - ceil( a.y ) ) * 9.61;
+          gl_FragColor = vec4( added( vec3( a.x ), vec3( 1.0 ), vec3( s.x ), vec3( s.y ), vec3( s.z ), vec3( s.w ), vec3( noise ), 4.0, 60000.0, vec3( a.w ) ).r / 60000.0, 0.0, 0.0, 0.0 );`,
+        twin: ([n, from, to, chance]) => {
+          const slice = sliceOf(stack, 0, from, to);
+          if (Math.abs(worthOf(slice) - (to - from)) > 1e-9) return [NaN];
+          return [addedBy(n, slice, sensor, { unwanted, room, many }, chance) / room];
+        },
+      };
+    },
+  },
+  {
     name: 'sensors: the stretch',
     cases: [-20, 0, 15, 900, 30_000, 65_000].flatMap((n) =>
       [

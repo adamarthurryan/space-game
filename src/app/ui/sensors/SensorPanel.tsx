@@ -2,6 +2,9 @@ import { useRef } from 'react';
 import { FILTERS, filtersOf, SENSORS, TELESCOPES } from '../../../foundation/content/telescopes';
 import {
   cameraOf,
+  lasts,
+  lightTime,
+  repeats,
   zoomBy,
   type HeatReading,
   type HeatScale,
@@ -53,6 +56,7 @@ import {
   NO_SHIPS,
   parseElectrons,
   PUPIL_HINT,
+  repeatHint,
   parseExposure,
   parseSkyAngle,
   parseTemperature,
@@ -60,6 +64,7 @@ import {
   SENSOR_HINT,
   sensorRefusal,
   spanAt,
+  stackText,
   stepDarkFilters,
   stepExposure,
   stretchRefusal,
@@ -113,7 +118,17 @@ function Controls({ ship }: { ship: string }) {
   // The distance, and so the limits of zoom, change as the clock runs.
   useSimTime();
   const f = useFormat();
-  const { setTelescope, setSensor, change, glideTo, frameTarget, setRegion, reading, eye } = state;
+  const {
+    setTelescope,
+    setSensor,
+    change,
+    glideTo,
+    frameTarget,
+    setRegion,
+    exposeAnew,
+    reading,
+    eye,
+  } = state;
   const { telescope, sensor } = chosenOf(state);
   const settings = settingsOf(state);
   const target = targetOf(state)!;
@@ -125,7 +140,8 @@ function Controls({ ship }: { ship: string }) {
   const { exposure, stretch } = settings;
   const counts = sensor.id !== 'eye';
   const thermal = sensor.id === 'thermal';
-  const shortest = cameraOf(telescope, sensor)?.shortest ?? 0;
+  const { shortest = 0, readout = 0 } = cameraOf(telescope, sensor) ?? {};
+  const stack = reading?.stack;
   const filters = filtersOf(telescope, sensor);
   // A field starts afresh, its half-typed text gone, when it comes to stand for another sensor's setting.
   const key = `${ship}/${telescope.id}/${sensor.id}/${target}`;
@@ -295,9 +311,9 @@ function Controls({ ship }: { ship: string }) {
                 exposure:
                   id === 'auto'
                     ? 'auto'
-                    : (reading?.exposure ?? {
-                        seconds: Math.max(FIRST_EXPOSURE, shortest),
-                      }),
+                    : stack
+                      ? { ...stack.exposure, seconds: lightTime(stack) }
+                      : { seconds: Math.max(FIRST_EXPOSURE, shortest) },
               })
             }
           />
@@ -337,6 +353,57 @@ function Controls({ ship }: { ship: string }) {
               {exposureButton(true, exposure.seconds)}
             </div>
           )}
+          <h5 className={styles['label']}>Subframes</h5>
+          <Choice
+            label="Subframes"
+            value={settings.subframe === 'auto' ? 'auto' : 'set'}
+            options={AUTO_OR_SET}
+            onChange={(id) =>
+              change({
+                subframe:
+                  id === 'auto'
+                    ? 'auto'
+                    : (stack?.exposure.seconds ?? Math.max(FIRST_EXPOSURE, shortest)),
+              })
+            }
+          />
+          {settings.subframe !== 'auto' && (
+            <QuantityField
+              key={`${key}/subframe`}
+              label="Length of each"
+              value={settings.subframe}
+              format={formatExposure}
+              parse={parseExposure}
+              invalidText="A time: 250 µs, 1/50 s, 2 min 30 s"
+              nudge={{ step: settings.subframe * 0.1 }}
+              onCommit={(seconds) => {
+                const refusal = exposureRefusal(seconds, shortest);
+                if (!refusal) change({ subframe: Math.max(seconds, shortest) });
+                return refusal;
+              }}
+            />
+          )}
+          <p className={styles['hint']}>
+            {stack
+              ? stackText(stack)
+              : 'As long as the brightest part takes to be just under full, and a minute at the most'}
+          </p>
+          <label className={styles['check']} title={repeatHint(readout)}>
+            <input
+              type="checkbox"
+              checked={settings.repeat ?? (stack ? repeats(null, stack, shortest) : false)}
+              onChange={(e) => change({ repeat: e.target.checked })}
+            />
+            Repeat
+          </label>
+          <button
+            type="button"
+            className={styles['button']}
+            title={stack ? `Takes ${formatExposure(lasts(stack))} of game time` : undefined}
+            onClick={exposeAnew}
+          >
+            Expose again
+          </button>
           <h5 className={styles['label']}>Dark filters</h5>
           <div className={styles['stepped']}>
             {exposure !== 'auto' && darkButton(false)}

@@ -27,6 +27,8 @@ import {
   APPARENT_FIELD,
   AUTO_FILL,
   autoExposure,
+  LONGEST_SUBFRAME,
+  OVER_NOISE,
   autoStretch,
   autoStretchOf,
   balanceOf,
@@ -58,6 +60,7 @@ import {
   LONGEST,
   NOTHING,
   standsOut,
+  type AutoExposure,
   type InView,
   luminanceOf,
   magnificationOf,
@@ -349,27 +352,48 @@ describe('the CCD', () => {
   ) => autoExposure({ real: light, shown: light }, { telescope: t, sensor, filters }, moves);
   const filled = (light: number, t = hubble, sensor = ccd) => {
     const filter = sensor === ccd ? green : FILTERS.clear;
-    const { exposure, end } = auto([light], t, sensor, [filter]);
+    const { exposure, subframes, end } = auto([light], t, sensor, [filter]);
     const { pixel, shortest } = cameraOf(t, sensor)!;
     const all =
       electrons(light, t, sensor, pixel, exposure, filter) + unwanted(t, sensor, exposure, filter);
-    return { ...exposure, end, shortest, share: all / sensor.fullWell };
+    // `share` of a subframe, and `light` of all of them by light alone.
+    return {
+      ...exposure,
+      subframes,
+      end,
+      shortest,
+      share: all / sensor.fullWell,
+      light: (subframes * electrons(light, t, sensor, pixel, exposure, filter)) / sensor.fullWell,
+    };
   };
-  it('the automatic exposure leaves the brightest pixel at `AUTO_FILL` of the well, the telescope’s own warmth included', () => {
-    for (const light of [1e-4, 0.1, 50]) expect(filled(light).share).toBeCloseTo(AUTO_FILL, 3);
+  it('the automatic exposure gathers `AUTO_FILL` of a well of the brightest light, in subframes that the telescope’s own warmth doesn’t fill', () => {
+    for (const light of [0.1, 50])
+      expect(filled(light)).toMatchObject({ share: expect.closeTo(AUTO_FILL, 3), subframes: 1 });
+    // What is faint is a stack, of a minute each at the most.
+    const faint = filled(1e-4);
+    expect(faint.subframes).toBeGreaterThan(5);
+    expect(faint.seconds).toBeLessThanOrEqual(1.01 * LONGEST_SUBFRAME);
+    expect(faint.light).toBeCloseTo(AUTO_FILL, 3);
     for (const t of TELESCOPES.filter((t) => t.cameras.thermal))
       for (const light of [1e-3, 1, 100])
-        expect(filled(light, t, thermal).share, t.id).toBeCloseTo(AUTO_FILL, 3);
-    expect(filled(1e-7)).toMatchObject({ seconds: LONGEST, end: 'longest' });
+        for (const { share, light: all, end, darkFilters = 0 } of [filled(light, t, thermal)]) {
+          expect(share, t.id).toBeLessThan(1.11 * AUTO_FILL);
+          // Behind dark filters it is one exposure, which the warmth has its part of; and the faintest stack is as long as any may be.
+          if (darkFilters > 0) expect(share, t.id).toBeCloseTo(AUTO_FILL, 3);
+          else if (end === 'longest') expect(all, t.id).toBeLessThan(AUTO_FILL);
+          else expect(all, t.id).toBeCloseTo(AUTO_FILL, 3);
+        }
+    const { seconds, subframes, end } = filled(1e-7);
+    expect([seconds * subframes, end]).toEqual([LONGEST, 'longest']);
   });
 
   it('is never shorter than the camera’s shortest: dark filters go in, as few as will do', () => {
     // The Earth's clouds, and the Sun itself.
     for (const light of [1e-4, 0.01, 1, 60, 1e7])
       for (const t of TELESCOPES) {
-        const { seconds, shortest, darkFilters = 0, share } = filled(light, t);
+        const { seconds, shortest, darkFilters = 0, light: all } = filled(light, t);
         expect(seconds, t.id).toBeGreaterThanOrEqual(shortest);
-        expect(share, t.id).toBeCloseTo(AUTO_FILL, 2);
+        expect(all, t.id).toBeCloseTo(AUTO_FILL, 2);
         expect(darkFilters, t.id).toBeLessThan(MOST_DARK_FILTERS);
         if (darkFilters > 0) expect(seconds, t.id).toBeLessThan(10.01 * shortest);
       }
@@ -382,26 +406,29 @@ describe('the CCD', () => {
   });
 
   it('stops at a pixel of smear, by however even a way, but never under the camera’s shortest', () => {
-    const faint = (moves: (s: number) => number, t = hubble) =>
-      auto([1e-4], t, ccd, [green], moves);
+    const faint = (moves: (s: number) => number, filters = [green]) =>
+      auto(filters.map(() => 1e-4), hubble, ccd, filters, moves); // prettier-ignore
+    const total = (a: AutoExposure) => a.exposure.seconds * a.subframes;
     const still = faint(() => 0);
     expect(still.end).toBe('full');
-    const { seconds } = still.exposure;
-    expect(faint((s) => s / seconds)).toEqual(still);
-    expect(faint((s) => (10 * s) / seconds)).toEqual({
-      exposure: { seconds: expect.closeTo(seconds / 10, 6) },
-      end: 'smear',
-    });
+    const seconds = total(still);
+    expect(faint((s) => (0.999 * s) / seconds)).toEqual(still);
+    const stopped = faint((s) => (10 * s) / seconds);
+    expect(stopped.end).toBe('smear');
+    expect(total(stopped)).toBeCloseTo(seconds / 10, 6);
+    // A colour picture's three take turns within the same pixel.
+    const colours = faint((s) => (10 * s) / seconds, [green, green, green]);
+    expect(3 * total(colours)).toBeCloseTo(seconds / 10, 6);
     // What goes ever faster, or slower.
     for (const power of [0.5, 1.5]) {
       const way = (s: number) => 10 * (s / seconds) ** power;
-      const { exposure, end } = faint(way);
-      expect(end).toBe('smear');
-      expect(way(exposure.seconds)).toBeGreaterThan(0.7);
-      expect(way(exposure.seconds)).toBeLessThan(1.1);
+      const taken = faint(way);
+      expect(taken.end).toBe('smear');
+      expect(way(total(taken))).toBeGreaterThan(0.7);
+      expect(way(total(taken))).toBeLessThan(1.1);
     }
     const fast = faint((s) => 1e6 * s);
-    expect(fast).toEqual({ exposure: { seconds: 0.5 }, end: 'shortest' });
+    expect(fast).toEqual({ exposure: { seconds: 0.5 }, subframes: 1, end: 'shortest' });
     // What needs dark filters can't be shorter.
     const bright = auto([60], hubble, ccd, [green], (s) => 1e6 * s);
     expect(bright).toEqual(auto([60], hubble, ccd, [green]));
@@ -506,6 +533,13 @@ describe('the stretch', () => {
     expect(shown(49_800, even)).toBeGreaterThan(0.95);
     const empty = autoStretch(histogramOf([0, 0], 65_000));
     expect(shown(0, empty)).toBe(0);
+    // A sky of nothing but noise is dark, and a light ten times over it isn't.
+    const noisy = autoStretch(histogramOf([-9, -3, 0, 3, 12], 65_000), 3.1);
+    expect(noisy.white).toBeCloseTo(OVER_NOISE * 3.1, 9);
+    expect(shown(3.1, noisy)).toBeLessThan(0.021);
+    expect(shown(31, noisy)).toBeCloseTo(0.2, 2);
+    // What is bright has the white that it had.
+    expect(autoStretch(histogramOf([0, 5000], 65_000), 3.1).white).toBe(5000);
   });
 
   it('both curves run from black to white and no farther', () => {

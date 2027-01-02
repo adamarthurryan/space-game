@@ -19,6 +19,9 @@ import {
   MOST_DARK_FILTERS,
   mosaicOf,
   colourLeft,
+  lasts,
+  lightTime,
+  progressOf,
   cameraOf,
   magnificationOf,
   ownWarmth,
@@ -32,6 +35,7 @@ import {
   type HeatReading,
   type HeatScale,
   type Histogram,
+  type Stack,
   type Stretch,
   type View,
 } from '../../../model/sensing';
@@ -40,6 +44,7 @@ import {
   type EyeReading,
   type SensorReading,
   type SensorsState,
+  type Taking,
 } from '../../store/useSensors';
 import { formatDuration, formatTemperature } from '../format';
 import { parseDuration } from '../parse';
@@ -98,8 +103,37 @@ export function autoText(reading: SensorReading | null, marked: boolean): string
     nothing: `as there is nothing to see${marked ? ' in the marked part' : ''}, however long it takes`,
   }[end];
   const left = { star: '. The star is left to burn out', lava: '. Lava is left to burn out' };
-  return `${formatExposure(reading.exposure.seconds)}, ${why}${burns ? left[burns] : ''}`;
+  return `${formatExposure(lightTime(reading.stack))}${reading.stack.filters > 1 ? ' through each filter' : ''}, ${why}${burns ? left[burns] : ''}`;
 }
+
+const COLOURS = ['red', 'green', 'blue'] as const;
+/** What an exposure is made of, and how long it takes: `4.00 ms`, `12 × 50.0 s = 10 min 00 s`, `3 colours × 4 × 50.0 s = 10 min 00 s`. */
+export function stackText(stack: Stack): string {
+  const { exposure, subframes, filters } = stack;
+  const parts = [
+    ...(filters > 1 ? [`${filters} colours`] : []),
+    ...(subframes > 1 ? [String(subframes)] : []),
+    formatExposure(exposure.seconds),
+  ];
+  return parts.length > 1 ? `${parts.join(' × ')} = ${formatExposure(lasts(stack))}` : parts[0]!;
+}
+/** An exposure under way at a time of the game's: the share of it that is done, and `Exposing, 3 min 20 s of 10 min 00 s: subframe 2 of 4, green`. */
+export function progressText(
+  { stack, began }: Pick<Taking, 'stack' | 'began'>,
+  t: number,
+): { share: number; text: string } {
+  const ran = Math.min(lasts(stack), Math.max(0, t - began));
+  const { share, subframe, filter } = progressOf(stack, ran);
+  const at = [
+    ...(stack.subframes > 1 ? [`subframe ${subframe + 1} of ${stack.subframes}`] : []),
+    ...(stack.filters > 1 ? [COLOURS[filter]!] : []),
+  ].join(', ');
+  const time = `${ran === 0 ? '0 s' : formatExposure(ran)} of ${formatExposure(lasts(stack))}`;
+  return { share, text: `Exposing, ${time}${at ? `: ${at}` : ''}` };
+}
+/** What the switch for one exposure after another does, for a camera that takes so many seconds to read out. */
+export const repeatHint = (readout: number): string =>
+  `One exposure after another. Those of up to a second or so show what is there now; longer ones are ${formatExposure(readout)} apart, which this camera takes to read one out. Off, a finished exposure stays. Until you choose, only the short ones repeat.`;
 
 /** Why a time can't be set, or null. */
 export function exposureRefusal(seconds: number, shortest: number): string | null {

@@ -1,3 +1,4 @@
+import { calendarFromJd, jdFromSimTime } from '../../../foundation/math/time';
 import type { Camera } from '../../../foundation/content/telescopes';
 import { cameraOf, mosaicOf, SENSOR_GRID, type View } from '../../../model/sensing';
 import { partOf } from '../../render/sensor/sensorFrame';
@@ -16,6 +17,7 @@ import { useSimTime, useWorld } from '../../store/useWorld';
 import { Notifications } from '../alarms/Notifications';
 import { withUnits } from '../layout/Readout';
 import { SurfaceProgress } from '../map/SurfaceProgress';
+import { formatDate } from '../format';
 import { useFormat } from '../useFormat';
 import { HeatLegend } from './HeatLegend';
 import {
@@ -25,7 +27,9 @@ import {
   mosaicText,
   NO_SHIPS,
   shownScale,
+  progressText,
   spanAt,
+  stackText,
 } from './sensorText';
 import styles from './SensorView.module.css';
 
@@ -38,7 +42,7 @@ export function SensorView() {
   const state = useSensors();
   const world = useWorld((s) => s.world);
   useWorld((s) => s.version);
-  useSimTime();
+  const t = useSimTime();
   const previewing = useView((s) => s.preview !== null);
   const f = useFormat();
   const ship = sensorShipOf(state, world);
@@ -53,6 +57,8 @@ export function SensorView() {
   const mosaic = drawn && mosaicText(telescope, sensor, view, state.aspect);
   const scale = shownScale(state);
   const marked = camera && settingsOf(state).exposure === 'auto' ? viewOf(state).region : null;
+  const { taking } = state;
+  const under = taking && taking.ended === null ? progressText(taking, t) : null;
   const name = target === null ? '' : world.system.bodies[target]!.name;
   return (
     <main className={styles['view']} id="sensor-view" aria-label="Sensors view">
@@ -70,6 +76,26 @@ export function SensorView() {
             </p>
           )}
           {mosaic && <p data-testid="sensor-mosaic">{mosaic}</p>}
+          {drawn && camera && taking && (
+            <p data-testid="sensor-exposure">
+              {under
+                ? under.text
+                : `Exposure of ${stackText(taking.stack)}, ended ${formatDate(calendarFromJd(jdFromSimTime(world.system.epochJd, taking.ended!)))}`}
+            </p>
+          )}
+          {drawn && camera && under && (
+            <div
+              className={styles['track']}
+              role="progressbar"
+              aria-label="Exposure"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.floor(100 * under.share)}
+              aria-valuetext={under.text}
+            >
+              <div style={{ width: `${100 * under.share}%` }} />
+            </div>
+          )}
           {before !== null && <p>{world.system.bodies[before]!.name} is in the way.</p>}
           {previewing && <p>The preview is on the map. This is now.</p>}
         </div>
