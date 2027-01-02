@@ -40,6 +40,7 @@ const FILES = [
   'sensors-smear',
   'sensors-edge',
   'sensors-pixels',
+  'sensors-auto',
   'generated',
   'systems',
   'surfaces',

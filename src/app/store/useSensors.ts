@@ -21,6 +21,7 @@ import {
   glide,
   heldWithin,
   hides,
+  type AutoEnd,
   type Balance,
   type Exposure,
   type EyeCondition,
@@ -66,7 +67,19 @@ export interface SensorsState {
 export interface ShipView {
   view: View;
   framed: BodyId;
+  /** The part of the sky that its automatic exposures go by (step 14c); null for all of the picture. */
+  region: Region | null;
 }
+
+/** A square of the sky, which stays where it is beside the target however the view is moved or zoomed. */
+export interface Region {
+  /** rad from the target's middle, as `View.offset` is. */
+  offset: View['offset'];
+  /** rad: how wide and high it is. */
+  size: number;
+}
+/** Of the picture's height, how high a region is when it is marked: a choice. */
+export const REGION = 0.1;
 
 /** One sensor's settings on one ship: kept while the game is open. */
 export interface SensorSettings {
@@ -85,6 +98,8 @@ export interface SensorSettings {
  */
 export interface SensorReading {
   exposure: Exposure;
+  /** What ended the exposure, if it was automatic, and whether a star, or lava in heat, was left to burn out; absent if it was set by hand. */
+  auto?: { end: AutoEnd; burns: 'star' | 'lava' | null };
   stretch: Stretch;
   histograms: readonly Histogram[];
   /** The thermal sensor's temperatures; absent on another's. */
@@ -119,6 +134,8 @@ interface SensorsStore extends SensorsState {
   setView(view: View): void;
   /** …or eases to it, in real time. */
   glideTo(view: View): void;
+  /** Marks the part of the picture that automatic exposures go by: every telescope's and sensor's of this ship, until it has another target. */
+  setRegion(region: Region | null): void;
   /** Moves the view, and keeps the zoom that was chosen, and any easing to it. */
   pan(offset: View['offset']): void;
   /** Some real seconds of easing pass; all of it, if they are infinite. */
@@ -261,7 +278,7 @@ export function viewOf(state: SensorsState): ShipView {
   const held = state.views[state.ship ?? ''];
   if (held && (held.framed === target || target === '')) return held;
   const view: View = target === '' ? { field: 1, offset: [0, 0] } : freshView(state, target);
-  return { view, framed: target };
+  return { view, framed: target, region: null };
 }
 
 /** The view to show: the chosen one within today's limits of the telescope and sensor in hand, which change as the ship moves. */
@@ -276,7 +293,11 @@ export const drawnView = (state: SensorsState): View => state.gliding ?? shownVi
 /** The state with the chosen sensor's settings and the ship's view written down, so that its zoom stays as it was first framed. */
 function written(
   state: SensorsState,
-  { view, ...change }: Partial<SensorSettings> & { view?: View } = {},
+  {
+    view,
+    region,
+    ...change
+  }: Partial<SensorSettings> & { view?: View; region?: Region | null } = {},
 ): SensorsState {
   const target = targetOf(state);
   if (target === null) return state;
@@ -286,7 +307,14 @@ function written(
   return {
     ...state,
     targets: { ...state.targets, [ship]: target },
-    views: { ...state.views, [ship]: view ? { view, framed: target } : held },
+    views: {
+      ...state.views,
+      [ship]: {
+        view: view ?? held.view,
+        framed: target,
+        region: region === undefined ? held.region : region,
+      },
+    },
     settings: { ...state.settings, [key]: { ...settingsOf(state), ...change } },
   };
 }
@@ -345,6 +373,7 @@ export const useSensors = create<SensorsStore>()((set) => {
       set((s) => ({ ...written(s, settings), ...('filter' in settings ? { reading: null } : {}) })),
     setView: (view) => set((s) => ({ ...written(s, { view }), gliding: null })),
     glideTo: (view) => set((s) => easing(s, view)),
+    setRegion: (region) => set((s) => written(s, { region })),
     pan: (offset) =>
       set((s) => ({
         ...written(s, { view: { ...viewOf(s).view, offset } }),

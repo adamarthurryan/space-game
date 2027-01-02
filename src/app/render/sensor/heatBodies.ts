@@ -124,7 +124,8 @@ void main() {
   float latitude = asin( clamp( up.y, -1.0, 1.0 ) );
   vec3 kelvin = textureLod( uWarmth, vec2( hour / 6.283185307 + 0.5, latitude / 3.141592654 + 0.5 ), 0.0 ).rgb;
   float light;
-  if ( uClosed ) light = radianceAt( kelvin.b * towardsEdge( cosine ) );
+  float ground;
+  if ( uClosed ) light = ground = radianceAt( kelvin.b * towardsEdge( cosine ) );
   else {
     float water = 0.0;
     if ( uWater == ${WATER.alpha} ) water = 1.0 - texture2D( uMap, vPlace ).a;
@@ -133,18 +134,21 @@ void main() {
       water = smoothstep( ${WATER_BLUE[0].toFixed(3)}, ${WATER_BLUE[1].toFixed(3)}, c.b / max( c.r + c.g + c.b, 1e-4 ) );
     }
     light = mix( radianceAt( kelvin.r ), radianceAt( kelvin.g ), water );
+    ground = light;
     if ( uMelts ) {
       vec2 melt = texture2D( uMelt, vPlace ).rg;
-      light = ( 1.0 - melt.r ) * light + melt.g * uMeltMost;
+      ground *= 1.0 - melt.r;
+      light = ground + melt.g * uMeltMost;
     }
     if ( uCovered ) {
       // As the map's clouds hide what is under them (\`cloudMaterial.ts\`).
       float hidden = texture2D( uCover, vPlace - vec2( uDrift, 0.0 ) ).g;
       hidden = 1.0 - pow( 1.0 - min( hidden, 0.999 ), 0.5 + 0.5 / max( cosine, 0.3 ) );
       light = mix( light, radianceAt( kelvin.b ), hidden );
+      ground = mix( ground, radianceAt( kelvin.b ), hidden );
     }
   }
-  gl_FragColor = vec4( min( light * uUnit, 60000.0 ), 0.0, 0.0, 1.0 );
+  gl_FragColor = vec4( min( vec2( light, ground ) * uUnit, 60000.0 ), 0.0, 1.0 );
 }`;
 
 /** Something all of one light, W/m²/sr: a star, or rings, through their strip's alpha. */
@@ -154,7 +158,7 @@ uniform bool uStrip;
 uniform sampler2D uMap;
 varying vec2 vPlace;
 void main() {
-  gl_FragColor = vec4( uLight, 0.0, 0.0, uStrip ? texture2D( uMap, vPlace ).a : 1.0 );
+  gl_FragColor = vec4( uLight, uStrip ? uLight : 0.0, 0.0, uStrip ? texture2D( uMap, vPlace ).a : 1.0 );
 }`;
 
 /** Something measured again only once its star has moved by this much (rad) north or south, or its light by this share. */
@@ -180,7 +184,7 @@ interface Melt {
  * nothing else. Its own scene, in which one body at a time is put, as `SensorBodies` draws them. How hot each is comes from `warmthOf`, as
  * a table by latitude and hour.
  *
- * The light is in the picture's first channel. Sunlight that a body sends back is left out: it is fainter than the heat of all that is over some
+ * The light is in the picture's first channel, and in the second all of it but the stars' and lava's, for the automatic exposure (step 14c). Sunlight that a body sends back is left out: it is fainter than the heat of all that is over some
  * 70 K, and what is colder than that no telescope here sees in this band.
  */
 export class HeatBodies {

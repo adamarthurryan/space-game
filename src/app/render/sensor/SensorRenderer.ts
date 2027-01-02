@@ -11,6 +11,7 @@ import {
 import { FILTERS, type Filter, type Sensor } from '../../../foundation/content/telescopes';
 import { propagate } from '../../../foundation/orbital/propagate';
 import {
+  AUTO_FILL,
   autoExposure,
   autoScale,
   autoStretchOf,
@@ -23,6 +24,7 @@ import {
   EFFICACY,
   electrons,
   eyepieceBrightness,
+  goesBy,
   haloOf,
   histogramOf,
   inPixels,
@@ -36,12 +38,15 @@ import {
   roomIn,
   SENSOR_GRID,
   sharpness,
+  standsOut,
   unwanted,
   wavelengthOf,
+  type AutoExposure,
   type Bands,
   type Exposure,
   type HeatReading,
   type Histogram,
+  type InView,
 } from '../../../model/sensing';
 import { shipPointAt, type World } from '../../../model/sim/world';
 import { useSettings } from '../../store/settings';
@@ -52,6 +57,7 @@ import {
   settingsOf,
   targetOf,
   useSensors,
+  viewOf,
   type SensorReading,
   type SensorsState,
 } from '../../store/useSensors';
@@ -63,6 +69,7 @@ import { SurfaceTextures } from '../surfaceTextures';
 import { EyePicture } from './eyePicture';
 import { coreOf, SensorHalo } from './halo';
 import { PointSources, type PointLightSource } from './pointSource';
+import { meets, partOf, type Part } from './sensorFrame';
 import { SensorBodies, STAR_OVER, type SensorView, type Shutter } from './sensorBodies';
 import { BRIGHTEST_OF, mostLight, SAMPLE_OF, SensorPasses } from './sensorPasses';
 
@@ -134,9 +141,13 @@ export class SensorRenderer {
   private took: number | null = 0;
   private measuredAt = -Infinity;
   private toldAt = -Infinity;
-  /** W/m²/sr in each channel: the picture's brightest pixel, and the brightest real one. */
+  /** W/m²/sr in each channel: the picture's brightest pixel. */
   private brightestLight: Bands = [0, 0, 0];
-  private brightestReal: Bands = [0, 0, 0];
+  /** What the automatic exposure came to when it was last measured, what it left to burn out, and the brightest light in the picture that it went by. */
+  private auto:
+    (AutoExposure & { burns: 'star' | 'lava' | null; shown: readonly number[] }) | null = null;
+  /** Whether the picture is to hold the light of a star beside lit ground, which it can only where the exposure is as short as that asks for. */
+  private forStar = false;
   private measured: Measured | null = null;
   private last: { view: SensorView; points: PointLightSource[]; pointsDrawn: number } | null = null;
   /** Pictures drawn: each has its own grain. */
@@ -259,6 +270,7 @@ export class SensorRenderer {
       view.field,
       ...view.offset,
       settings.exposure,
+      settings.exposure === 'auto' ? viewOf(state).region : null,
       settings.stretch,
       settings.balance,
       settings.scale,
@@ -311,8 +323,8 @@ export class SensorRenderer {
     setEye({ light, condition });
   }
 
-  /** One picture. False if there is nowhere to look from. */
-  private draw(world: World, measure: boolean): boolean {
+  /** One picture. False if there is nowhere to look from. `again`: once more, now that it is known for how long. */
+  private draw(world: World, measure: boolean, again = false): boolean {
     const state = useSensors.getState();
     const { telescope, sensor } = chosenOf(state);
     const t = world.clock.t;
@@ -364,6 +376,7 @@ export class SensorRenderer {
       detail,
       thermal,
       shutter,
+      this.forStar && !atEyepiece,
     );
     this.bodies.draw(this.renderer, seen, this.scene);
 
@@ -373,6 +386,8 @@ export class SensorRenderer {
     const mix = this.mix;
     const [x, y, z] = filters[0]!.bands;
     if (colour) mix.identity();
+    // Of heat the second has what isn't a star's or lava's (`HeatBodies`).
+    else if (thermal) mix.set(1, 0, 0, 0, 1, 0, 0, 0, 0);
     else mix.set(x, y, z, 0, 0, 0, 0, 0, 0);
     const wings = waves.map((w) => inPixels(haloOf(telescope, w), pixel));
     const u = this.passes.uniforms('optics');
@@ -434,11 +449,11 @@ export class SensorRenderer {
         Math.min(v, most * whole[k]!),
       ) as unknown as Bands;
     };
-    const tops = [channels(seen.brightest), ...inside.map((p) => peak(p.flux))];
-    const points = seen.points.flatMap(({ x: px, y: py, flux, trail }) => {
-      const light = channels(flux).map(
-        (f) => ((f / pixel ** 2) * seen.unit) / (trail?.of ?? 1),
-      ) as unknown as Bands;
+    const topsOf = (points: typeof inside, disc: Bands) =>
+      highest([channels(disc), ...points.map((p) => peak(p.flux))]);
+    const points = seen.points.flatMap(({ x: px, y: py, flux, trail, star }) => {
+      const [a, b, c] = times(channels(flux), seen.unit / pixel ** 2 / (trail?.of ?? 1));
+      const light: Bands = [a, thermal && !star ? a : b, c];
       return (trail?.at ?? [{ x: px, y: py }]).map((at) => ({ ...at, light }));
     });
     /** A trail's points lie over each other: each is drawn to where it is fainter still. */
@@ -460,7 +475,10 @@ export class SensorRenderer {
       const star = seen.star ?? bright.sort((a, b) => luminanceOf(b) - luminanceOf(a))[0];
       const dimming = eyepieceBrightness(telescope.aperture, magnificationOf(view));
       // W/m²/sr. Nothing counts for more than the brightest the eye gets used to, or a star would take its planets away.
-      const most = Math.min(Math.max(...highest(tops)), BRIGHTEST / EFFICACY[1] / dimming);
+      const most = Math.min(
+        Math.max(...topsOf(inside, seen.brightest)),
+        BRIGHTEST / EFFICACY[1] / dimming,
+      );
       addPoints(FAINT_TO_EYE * seen.unit * most);
       this.eye.look(
         {
@@ -476,45 +494,118 @@ export class SensorRenderer {
       this.seed = this.pictures++;
       return true;
     }
-    const expose = (light: Bands): Exposure => {
-      if (settings.exposure !== 'auto') return settings.exposure;
-      const used = colour ? 3 : 1;
-      return autoExposure(light.slice(0, used), telescope, sensor, filters.slice(0, used));
-    };
+    const used = filters.slice(0, colour ? 3 : 1);
+    const taking = { telescope, sensor, filters: used, many };
     const per = (exposure: Exposure) =>
       filters.map((f) =>
         electrons(1 / seen.unit, telescope, sensor, real, exposure, f),
       ) as unknown as Bands;
-    // Lit ground is seldom all white: leave room for a longer exposure than the brightest it could be asks for.
-    const guess = expose(times(highest(tops), 1 / 20));
-    addPoints(FAINT / Math.sqrt(many) / Math.max(...per(guess)));
+    const worlds = inside.filter((p) => !p.star);
+    const starlit = !!this.system.bodies[targetOf(state)!]!.star;
+    /** How the points are drawn goes by an exposure, before the picture says for how long that is. */
+    const guessed = (): Exposure => {
+      if (settings.exposure !== 'auto') return settings.exposure;
+      const top = starlit ? topsOf(inside, seen.brightest) : topsOf(worlds, seen.ground);
+      // Lit ground is seldom all white: leave room for a longer exposure than the brightest it could be asks for.
+      const light = times(top, 1 / 20).slice(0, used.length);
+      return autoExposure({ real: light, shown: light }, taking).exposure;
+    };
+    const guess = per(exposed > 0 && this.auto && auto ? this.auto.exposure : guessed());
+    addPoints(FAINT / Math.sqrt(many) / Math.max(...guess));
 
     const taken = wide > 1 ? this.bin(wide) : this.light;
 
+    const whole: Part = { left: 0, right: this.width, low: 0, high: SENSOR_GRID };
+    const { region } = viewOf(state);
+    const part = auto && region ? partOf(region, view, this.width) : null;
     if (measure || !this.measured) {
       this.passes.draw('brightest', taken.texture, this.brightest);
-      const drawn = times(mostOf(this.read(this.brightest)), 1 / seen.unit);
-      const stars = seen.seen
-        .filter((s) => s.as === 'disc' && this.system.bodies[s.id]!.star)
-        .map(() => channels(seen.brightest));
-      const pointStars = inside.filter((p) => p.star);
-      this.brightestLight = highest([
-        drawn,
-        ...stars,
-        ...pointStars.map((p) => times(peak(p.flux, wide), left(p.moved, wide))),
-      ]);
-      // One that is drawn in the picture's own pixels is brighter in real ones that are finer.
-      const points = many > 1 ? inside : pointStars;
-      this.brightestReal = highest([drawn, ...stars, ...points.map(realPeak)]);
+      const squares = this.read(this.brightest);
+      const isStar = (id: string) => !!this.system.bodies[id]!.star;
+      const inPart = (part: Part): InView & { starry: boolean } => {
+        const discs = seen.seen.filter((s) => s.as === 'disc' && meets(part, s));
+        const suns = discs.filter((s) => isStar(s.id));
+        const balls = discs.filter((s) => !isStar(s.id));
+        const points = inside.filter((p) => meets(part, { ...p, disc: 1 }));
+        const starry = suns.length > 0 || points.some((p) => p.star);
+        const lights = this.lightIn(squares, part, suns, balls);
+        const drawn = times(lights.all, 1 / seen.unit);
+        // Beside a star, by the worlds alone. Its glare lies over them, so for no more than lit ground can be; or where the glare is more than that over most of
+        // them, for what half of them has, as all would else be white.
+        const ground = starry ? channels(seen.ground) : null;
+        const onBalls = times(lights.onBalls, 1 / seen.unit);
+        const middling = times(lights.middling, 1 / seen.unit);
+        const rest: Bands = thermal
+          ? times([lights.rest, 0, 0], 1 / seen.unit)
+          : ground
+            ? (onBalls.map((v, k) =>
+                Math.min(v, Math.max(ground[k]!, middling[k]!)),
+              ) as unknown as Bands)
+            : drawn;
+        const shownPeak = (p: (typeof inside)[number]) =>
+          times(peak(p.flux, wide), left(p.moved, wide));
+        const pointStars = points.filter((p) => p.star);
+        // One that is drawn in the picture's own pixels is brighter in real ones that are finer.
+        const fine = many > 1 ? points : pointStars;
+        const beside = points.filter((p) => !p.star);
+        const sun = suns.length > 0 ? [channels(seen.star ?? [0, 0, 0])] : [];
+        const of = (lights: Bands[]) => highest(lights).slice(0, used.length);
+        return {
+          all: {
+            real: of([drawn, ...sun, ...fine.map(realPeak)]),
+            shown: of([drawn, ...sun, ...pointStars.map(shownPeak)]),
+          },
+          rest: {
+            real: of([rest, ...(many > 1 || starry ? beside.map(realPeak) : [])]),
+            shown: of([rest, ...(starry ? beside.map(shownPeak) : [])]),
+          },
+          stars: lights.starShare,
+          lava: thermal ? lights.lavaShare : 0,
+          // Marked with no world's disc beside it, it is what was meant.
+          forStar: starlit || (part !== whole && starry && balls.length === 0),
+          starry,
+        };
+      };
+      const all = inPart(whole);
+      const [r = 0, g = 0, b = 0] = all.all.shown;
+      this.brightestLight = [r, g, b];
+      if (auto) {
+        const looked = part ? inPart(part) : all;
+        const light = goesBy(looked, (l) => standsOut(l, taking));
+        // The target's own way, if it is there; else that of what is.
+        const there = seen.seen.filter(
+          (s) => s.as !== 'hidden' && meets(part ?? whole, { ...s, disc: Math.max(1, s.disc) }),
+        );
+        const target = there.filter((s) => s.id === targetOf(state));
+        const ids = (target.length > 0 ? target : there).map((s) => s.id);
+        const taken = autoExposure(
+          light,
+          taking,
+          (seconds) => this.bodies.wouldGo(shutterOf(seconds), ids) / wide,
+        );
+        const over = light === looked.rest && looked.all.real[0]! > light.real[0]! / AUTO_FILL;
+        const burns = over ? (looked.starry ? 'star' : 'lava') : null;
+        this.auto = { ...taken, burns, shown: light.shown };
+      }
     }
-    const exposure = expose(this.brightestReal);
-    if (auto) {
-      const first = this.automatic === 0;
-      this.automatic = exposure.seconds;
-      // The first picture of a view was drawn without knowing for how long: seldom is that long enough for it to be drawn again.
-      if (first && this.bodies.wouldSmear(shutterOf(exposure.seconds)))
-        return this.draw(world, measure);
+    const exposure = settings.exposure === 'auto' ? this.auto!.exposure : settings.exposure;
+    if (measure && !again) {
+      // A star beside lit ground is past what the picture holds: unless what it holds would be full, it has to go by the star's light.
+      const held = (mostLight(true) * seen.unit) / seen.groundUnit;
+      const forStar =
+        !starlit &&
+        (seen.star !== null || inside.some((p) => p.star)) &&
+        per(exposure).some((n, k) => k < used.length && n * held < sensor.fullWell);
+      const redraw = forStar !== this.forStar;
+      this.forStar = forStar;
+      const first = auto && this.automatic === 0;
+      if (auto) this.automatic = exposure.seconds;
+      // The first picture of a view was drawn without knowing for how long: seldom is that long enough for it to be drawn again, for its smear or its points.
+      const fainter = points.length > 0 && per(exposure)[0]! > 3 * guess[0]!;
+      if (redraw || (first && (fainter || this.bodies.wouldSmear(shutterOf(exposure.seconds)))))
+        return this.draw(world, measure, true);
     }
+    if (auto) this.automatic = exposure.seconds;
     const each = per(exposure);
     if (this.held !== null) this.seed = this.held;
     else this.seed = this.pictures;
@@ -543,14 +634,31 @@ export class SensorRenderer {
         each,
       );
       const balance = this.balance(sensor, colour, settings.balance, histograms);
+      // White is at the brightest of what the exposure goes by: what is left to burn out is white too.
+      const by = auto && (part || this.auto!.burns) ? this.auto!.shown : null;
+      const shownBy = histograms.map((h, k) => {
+        if (!by) return h;
+        const n = by[k]! * seen.unit * each[k]!;
+        return { ...h, most: Math.min(h.most, n + 3 * noiseOf(n, sensor, lost, many)) };
+      });
       const stretch =
-        settings.stretch === 'auto' ? autoStretchOf(histograms, balance) : settings.stretch;
+        settings.stretch === 'auto' ? autoStretchOf(shownBy, balance) : settings.stretch;
       const heat = thermal
         ? {
             heat: this.heat(seen, targetOf(state)!, each[0] * seen.unit, least, room),
           }
         : {};
-      this.measured = { each, reading: { exposure, stretch, histograms, ...heat } };
+      const { end, burns } = this.auto ?? { end: 'full', burns: null };
+      this.measured = {
+        each,
+        reading: {
+          exposure,
+          ...(auto ? { auto: { end, burns } } : {}),
+          stretch,
+          histograms,
+          ...heat,
+        },
+      };
       const now = performance.now();
       if (state.reading === null || now - this.toldAt >= REST_MS) {
         this.toldAt = now;
@@ -647,6 +755,63 @@ export class SensorRenderer {
     const [coldest, hottest] = found ? [kelvin(found[0]), kelvin(found[1])] : [null, null];
     const scale = found ? autoScale(coldest!, hottest!) : { from: kelvin(least), to: kelvin(room) };
     return { ...scale, coldest, hottest, least: kelvin(least), most: kelvin(room) };
+  }
+
+  /**
+   * The most light in a part of the picture, in its units, by the squares of `brightest`: all of it, what of heat isn't a star's or lava's, and that on
+   * `balls` alone, with what half of their squares have at the most; and the share of it that `suns` cover, and of the balls that lava does.
+   */
+  private lightIn(
+    squares: Float32Array,
+    part: Part,
+    suns: SensorView['seen'],
+    balls: SensorView['seen'],
+  ) {
+    const { width, height } = this.brightest;
+    const all: [number, number, number] = [0, 0, 0];
+    const balled: [number[], number[], number[]] = [[], [], []];
+    let [rest, looked, sunny, molten] = [0, 0, 0, 0];
+    for (let j = 0; j < height; j++)
+      for (let i = 0; i < width; i++) {
+        const square: Part = {
+          left: BRIGHTEST_OF * i,
+          right: BRIGHTEST_OF * (i + 1),
+          low: BRIGHTEST_OF * j,
+          high: BRIGHTEST_OF * (j + 1),
+        };
+        if (
+          square.right <= part.left ||
+          square.left >= part.right ||
+          square.high <= part.low ||
+          square.low >= part.high
+        )
+          continue;
+        looked++;
+        const at = 4 * (j * width + i);
+        const ball = balls.some((d) => meets(square, d));
+        // A star's disc beside lit ground is past what a float16 holds, and then infinite.
+        for (const k of [0, 1, 2] as const) {
+          const v = Math.min(65_504, squares[at + k]!);
+          all[k] = Math.max(all[k], v);
+          if (ball) balled[k].push(v);
+        }
+        const [light, ground] = [squares[at]!, squares[at + 1]!];
+        rest = Math.max(rest, Math.min(65_504, ground));
+        if (ball) {
+          if (light > 2 * ground) molten++;
+        } else if (suns.some((d) => meets(square, d))) sunny++;
+      }
+    const sorted = balled.map((v) => v.sort((a, b) => a - b));
+    const at = (share: number) =>
+      sorted.map((v) => v[Math.floor(share * (v.length - 1))] ?? 0) as unknown as Bands;
+    return {
+      all,
+      rest,
+      onBalls: at(1),
+      middling: at(0.5),
+      starShare: sunny / Math.max(1, looked),
+      lavaShare: molten / Math.max(1, balled[0].length),
+    };
   }
 
   /** The light of each real pixel, `wide` of the picture's wide. */
@@ -799,13 +964,6 @@ const target = (type: typeof HalfFloatType | typeof FloatType): WebGLRenderTarge
 const times = ([a, b, c]: Bands, k: number): Bands => [a * k, b * k, c * k];
 const highest = (lights: readonly Bands[]): Bands =>
   [0, 1, 2].map((k) => Math.max(0, ...lights.map((l) => l[k]!))) as unknown as Bands;
-function mostOf(pixels: Float32Array): Bands {
-  // A star's disc beside lit ground is past what a float16 holds, and then infinite.
-  const top: [number, number, number] = [0, 0, 0];
-  for (let i = 0; i < pixels.length; i += 4)
-    for (const k of [0, 1, 2] as const) top[k] = Math.max(top[k], Math.min(65_504, pixels[i + k]!));
-  return top;
-}
 /** A float16's value. */
 function fromHalf(h: number): number {
   const sign = h & 0x8000 ? -1 : 1;

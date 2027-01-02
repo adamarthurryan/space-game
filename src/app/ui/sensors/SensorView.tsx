@@ -1,5 +1,6 @@
 import type { Camera } from '../../../foundation/content/telescopes';
-import { cameraOf, mosaicOf } from '../../../model/sensing';
+import { cameraOf, mosaicOf, SENSOR_GRID, type View } from '../../../model/sensing';
+import { partOf } from '../../render/sensor/sensorFrame';
 import { SensorScene } from '../../render/sensor/SensorScene';
 import {
   inTheWay,
@@ -9,7 +10,7 @@ import {
   targetOf,
   useSensors,
 } from '../../store/useSensors';
-import { chosenOf, drawnView, settingsOf } from '../../store/useSensors';
+import { chosenOf, drawnView, settingsOf, viewOf, type Region } from '../../store/useSensors';
 import { useView } from '../../store/useView';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { Notifications } from '../alarms/Notifications';
@@ -51,6 +52,7 @@ export function SensorView() {
   const view = drawnView(state);
   const mosaic = drawn && mosaicText(telescope, sensor, view, state.aspect);
   const scale = shownScale(state);
+  const marked = camera && settingsOf(state).exposure === 'auto' ? viewOf(state).region : null;
   const name = target === null ? '' : world.system.bodies[target]!.name;
   return (
     <main className={styles['view']} id="sensor-view" aria-label="Sensors view">
@@ -74,6 +76,7 @@ export function SensorView() {
       )}
       {drawn && <SensorScene system={world.system} />}
       {drawn && camera && <Frames camera={camera} field={view.field} aspect={state.aspect} />}
+      {drawn && marked && <Marked region={marked} view={view} aspect={state.aspect} />}
       {!drawn && (
         <div className={styles['placeholder']} data-testid="sensor-placeholder">
           {ship === null ? (
@@ -87,6 +90,27 @@ export function SensorView() {
       <SurfaceProgress />
       <Notifications />
     </main>
+  );
+}
+
+/** The part of the picture that the automatic exposure goes by (sprint 16e's step 14c), outlined over it. */
+function Marked({ region, view, aspect }: { region: Region; view: View; aspect: number }) {
+  const width = aspect * SENSOR_GRID;
+  const part = partOf(region, view, width);
+  if (!part) return null;
+  const { left, right, low, high } = part;
+  return (
+    <div
+      className={styles['marked']}
+      data-testid="sensor-region"
+      aria-hidden="true"
+      style={{
+        left: `${(100 * left) / width}%`,
+        width: `${(100 * (right - left)) / width}%`,
+        bottom: `${(100 * low) / SENSOR_GRID}%`,
+        height: `${(100 * (high - low)) / SENSOR_GRID}%`,
+      }}
+    />
   );
 }
 

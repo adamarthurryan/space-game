@@ -92,39 +92,6 @@ export const roomIn = (sensor: Sensor, unwanted: number): number =>
 export const pixelsIn = (pictures: number, real: number): number =>
   Math.max(1, (pictures / real) ** 2);
 
-/**
- * The exposure that puts the brightest part just under saturation (`AUTO_FILL`), or `LONGEST`. `brightest` is its radiance in W/m²/sr through each
- * of the filters, of which the fastest to fill sets the time for all. Where that is shorter than the camera can, dark filters make it longer, as few as will do.
- */
-export function autoExposure(
-  brightest: readonly number[],
-  telescope: Telescope,
-  sensor: Sensor,
-  filters: readonly Filter[],
-): Exposure {
-  const camera = cameraOf(telescope, sensor)!;
-  const wanted = AUTO_FILL * sensor.fullWell;
-  /** Electrons a second, all but the detector's own. */
-  const rate = Math.max(
-    ...brightest.map((light, k) =>
-      electrons(
-        Math.max(0, light) + ownWarmth(telescope, sensor),
-        telescope,
-        sensor,
-        camera.pixel,
-        { seconds: 1 },
-        filters[k]!,
-      ),
-    ),
-  );
-  const open = wanted / (rate + sensor.dark);
-  if (open >= camera.shortest) return { seconds: Math.min(LONGEST, open) };
-  const needed = Math.ceil(Math.log10(camera.shortest / open) - 1e-9);
-  const darkFilters = Math.min(MOST_DARK_FILTERS, needed);
-  const seconds = wanted / (rate * passedBy({ darkFilters }) + sensor.dark);
-  return { seconds: Math.max(camera.shortest, seconds), darkFilters };
-}
-
 /** How far the world turns in an exposure, in pixels at the disc's centre. `spin` is in rad/s. */
 export const smearPixels = (
   spin: number,

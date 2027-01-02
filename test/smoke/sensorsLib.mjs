@@ -1,4 +1,4 @@
-// What the parts of the sensors view's smoke check share (sprint 16e): `sensors-shell.mjs`, `-picture`, `-points`, `-eye`, `-heat`, `-smear`, `-edge` and `-pixels`. Each
+// What the parts of the sensors view's smoke check share (sprint 16e): `sensors-shell.mjs`, `-picture`, `-points`, `-eye`, `-heat`, `-smear`, `-edge`, `-pixels` and `-auto`. Each
 // opens a page and a scene of its own, so a change is checked by the parts that it touches, and the whole suite runs them side by side.
 // `node test/smoke/run.mjs sensors` runs them all, and `node test/smoke/run.mjs sensors-heat` one.
 

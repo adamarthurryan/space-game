@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TELESCOPES } from '../../../foundation/content/telescopes';
 import { histogramOf } from '../../../model/sensing';
-import { settingsOf, targetOf, useSensors, viewOf } from '../../store/useSensors';
+import { settingsOf, shownView, targetOf, useSensors, viewOf } from '../../store/useSensors';
 import { useView } from '../../store/useView';
 import { useWorld } from '../../store/useWorld';
 import { KEYMAP } from '../keymap';
@@ -303,12 +303,30 @@ describe('the panel', () => {
     expect(settingsOf(S()).exposure).toBe('auto');
   });
 
+  it('goes by a marked part while Auto is on, outlined, and by the whole picture again', () => {
+    open();
+    expect(panel().textContent).toContain('Click on the picture to mark the part it goes by');
+    expect(screen.queryByTestId('sensor-region')).toBeNull();
+    const { field } = shownView(S());
+    act(() => S().setRegion({ offset: [field / 4, 0], size: field / 10 }));
+    const mark = screen.getByTestId('sensor-region').style;
+    expect(parseFloat(mark.bottom)).toBeCloseTo(45, 1);
+    expect(parseFloat(mark.height)).toBeCloseTo(10, 1);
+    expect(panel().textContent).toContain('the brightest of the marked part');
+    pick('Integration', 'Set');
+    expect(screen.queryByTestId('sensor-region')).toBeNull();
+    pick('Integration', 'Auto');
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Go by the whole picture' }));
+    expect(screen.queryByTestId('sensor-region')).toBeNull();
+  });
+
   it('starts what is set by hand from what Auto came to, and shows the histogram in words', () => {
     open();
     const h = histogramOf([0, 100, 32_500], 65_000);
     act(() =>
       S().setReading({
         exposure: { seconds: 0.52, darkFilters: 3 },
+        auto: { end: 'full', burns: null },
         stretch: { black: 3, white: 32_500, curve: 'linear' },
         histograms: [h, h, h],
       }),

@@ -117,6 +117,12 @@ await smoke('Sensors: points and zoom', async (page, check) => {
     return ((Math.atan2(to.y, to.x) + Math.PI - Math.atan2(sun.y, sun.x)) * 180) / Math.PI;
   });
   await lookFrom(page, 'earth', 7000, behind, 'jupiter', 'refractor-100mm');
+  // Wide enough for its moons as they stand now.
+  await page.evaluate(() => {
+    const g = window.__spaceGame;
+    const { view } = g.sensors();
+    g.sensorsStore.getState().setView({ ...view, field: 10 * view.field });
+  });
   s = await drawn(page);
   const hidden = s.picture.seen.filter((b) => ['jupiter', 'io', 'europa'].includes(b.id));
   check(

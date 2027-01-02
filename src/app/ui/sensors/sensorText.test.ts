@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { FILTERS, SENSORS, TELESCOPES } from '../../../foundation/content/telescopes';
-import { APPARENT_FIELD, histogramOf } from '../../../model/sensing';
+import { APPARENT_FIELD, histogramOf, type AutoEnd } from '../../../model/sensing';
 import { telescopeById } from '../../store/useSensors';
 import {
+  autoText,
   BALANCES,
   CURVES,
   bandText,
@@ -125,6 +126,31 @@ describe('integration times (S16e-18)', () => {
     expect(darkFiltersText(one)).toBe('1, which passes 1/10 of the light');
     expect(darkFiltersText({ seconds: 1, darkFilters: 3 })).toBe('3, which pass 1/1000 of the light'); // prettier-ignore
     expect(darkFiltersText(most)).toBe('12, which pass 10⁻¹² of the light');
+  });
+});
+
+describe('the automatic exposure (step 14c)', () => {
+  const h = histogramOf([0], 65_000);
+  const text = (end: AutoEnd, burns: 'star' | 'lava' | null = null, marked = false) =>
+    autoText(
+      {
+        exposure: { seconds: 2 },
+        auto: { end, burns },
+        stretch: { black: 0, white: 1, curve: 'linear' },
+        histograms: [h],
+      },
+      marked,
+    );
+  it('says what ended it, and what it leaves to burn out', () => {
+    expect(text('full')).toBe('2.00 s, for the brightest part to be just under full');
+    expect(text('full', 'lava')).toBe(
+      '2.00 s, for the brightest ground to be just under full. Lava is left to burn out',
+    );
+    expect(text('smear')).toBe('2.00 s, as longer would smear what is seen by over a pixel');
+    expect(text('nothing', null, true)).toBe(
+      '2.00 s, as there is nothing to see in the marked part, however long it takes',
+    );
+    expect(autoText(null, true)).toContain('the brightest of the marked part');
   });
 });
 

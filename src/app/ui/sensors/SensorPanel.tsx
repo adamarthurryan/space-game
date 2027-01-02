@@ -16,6 +16,7 @@ import {
   sightOf,
   targetOf,
   useSensors,
+  viewOf,
 } from '../../store/useSensors';
 import { useSimTime, useWorld } from '../../store/useWorld';
 import { QuantityField } from '../fields/QuantityField';
@@ -30,6 +31,7 @@ import { Choice } from './Choice';
 import { Histogram } from './Histogram';
 import {
   apertureText,
+  autoText,
   BALANCES,
   bandText,
   CURVES,
@@ -111,7 +113,7 @@ function Controls({ ship }: { ship: string }) {
   // The distance, and so the limits of zoom, change as the clock runs.
   useSimTime();
   const f = useFormat();
-  const { setTelescope, setSensor, change, glideTo, frameTarget, reading, eye } = state;
+  const { setTelescope, setSensor, change, glideTo, frameTarget, setRegion, reading, eye } = state;
   const { telescope, sensor } = chosenOf(state);
   const settings = settingsOf(state);
   const target = targetOf(state)!;
@@ -119,6 +121,7 @@ function Controls({ ship }: { ship: string }) {
   const sight = sightOf(world, ship, target);
   const limits = limitsOf(state);
   const view = shownView(state);
+  const { region } = viewOf(state);
   const { exposure, stretch } = settings;
   const counts = sensor.id !== 'eye';
   const thermal = sensor.id === 'thermal';
@@ -299,11 +302,21 @@ function Controls({ ship }: { ship: string }) {
             }
           />
           {exposure === 'auto' ? (
-            <p className={styles['hint']}>
-              {reading
-                ? `${formatExposure(reading.exposure.seconds)}, for the brightest part to be just under full`
-                : 'As long as the brightest part takes to be just under full'}
-            </p>
+            <>
+              <p className={styles['hint']}>{autoText(reading, region !== null)}</p>
+              {region ? (
+                <button
+                  type="button"
+                  className={styles['button']}
+                  title="No part of it is marked any more"
+                  onClick={() => setRegion(null)}
+                >
+                  Go by the whole picture
+                </button>
+              ) : (
+                <p className={styles['hint']}>Click on the picture to mark the part it goes by.</p>
+              )}
+            </>
           ) : (
             <div className={styles['stepped']}>
               {exposureButton(false, exposure.seconds)}
@@ -360,7 +373,10 @@ function Controls({ ship }: { ship: string }) {
                 }
               />
               {stretch === 'auto' ? (
-                <p className={styles['hint']}>Black at the darkest pixel, white at the brightest</p>
+                <p className={styles['hint']}>
+                  Black at the darkest pixel, white at the brightest
+                  {reading?.auto && (region || reading.auto.burns) ? ' that Auto exposes for' : ''}
+                </p>
               ) : (
                 <>
                   <div className={styles['points']}>

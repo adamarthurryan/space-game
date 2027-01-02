@@ -137,8 +137,12 @@ export interface SensorView {
    * W/m²/sr in each band of a star that shows a disc, in the picture or beside it: more than the picture can hold (`STAR_OVER`). Null without one.
    */
   star: Bands | null;
-  /** W/m²/sr in each band: no lit ground or star shown as a disc is brighter than this. */
+  /** W/m²/sr in each band: no lit ground or star shown as a disc is brighter than this… */
   brightest: Bands;
+  /** …and no ground than this. */
+  ground: Bands;
+  /** What `unit` is when the picture is to hold the ground, and not a star (`look`'s `forStar`). */
+  groundUnit: number;
 }
 
 /** A part of a picture: x, y, width, height. */
@@ -480,15 +484,22 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
     return { ...ways, moved: moved.map((m) => m.px), told: moved.map((m) => m.told) };
   }
 
-  /** Whether anything would be smeared by an exposure of this long, in the picture that `look` last worked out. */
-  wouldSmear(shutter: Shutter): boolean {
+  /** What `follow` says of another exposure of the picture that `look` last worked out. */
+  private ifTaken(shutter: Shutter): Ways | null {
     this.posedAt = NaN;
-    return (
-      this.follow(
-        this.frame.order.map((_, i) => this.reachOf(i)),
-        shutter,
-      ) !== null
+    return this.follow(
+      this.frame.order.map((_, i) => this.reachOf(i)),
+      shutter,
     );
+  }
+  /** Whether anything would be smeared by an exposure of this long, in the picture that `look` last worked out. */
+  wouldSmear = (shutter: Shutter): boolean => this.ifTaken(shutter) !== null;
+  /** Pixels that some bodies would go in it at the most, as far as can be told: 0 if nothing goes over `SMEAR_FROM`, and for stars, which aren't smeared. */
+  wouldGo(shutter: Shutter, ids: readonly BodyId[]): number {
+    const told = this.ifTaken(shutter)?.told;
+    const of = (id: BodyId) =>
+      this.system.bodies[id]!.star ? 0 : (told?.[this.frame.indexOf[id]!] ?? 0);
+    return Math.max(0, ...ids.map(of));
   }
 
   /** Pixels from the middle of a body to the end of all that is drawn of it. */
@@ -520,7 +531,8 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
   /**
    * Works out a picture from a place at a time: which bodies show a disc, which are points and which are behind another, each one's light, and
    * asks for the maps it needs. `thermal`: by the heat they give off (`HeatBodies`), in the first band, and no light of their stars. `shutter`: the
-   * exposure that ends then, for its smear; without one all is as it stands. Brightness and what hides what are as they are at its end.
+   * exposure that ends then, for its smear; without one all is as it stands. Brightness and what hides what are as they are at its end. `forStar`: the
+   * picture is to hold a star's true light, and not just more than any ground's.
    */
   look(
     t: number,
@@ -532,6 +544,7 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
     detail: SurfaceDetail,
     thermal = false,
     shutter: Shutter | null = null,
+    forStar = false,
   ): SensorView {
     const { frame, layer, system } = this;
     const { order } = frame;
@@ -620,16 +633,18 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
       else ground = most(ground, times(this.lights[i]!.reduce(sum, DARK), 1 / Math.PI));
     }
     const sky = pixelAngleOf(view) ** 2;
-    const isStar = !!system.bodies[target]!.star;
-    let reference = isStar ? stars : ground;
-    for (const p of points)
-      if (p.star === isStar) reference = most(reference, times(p.flux, 1 / sky));
-    const top = Math.max(...reference) || Math.max(...stars) || 1;
+    const unitFor = (isStar: boolean) => {
+      let reference = isStar ? stars : ground;
+      for (const p of points)
+        if (p.star === isStar) reference = most(reference, times(p.flux, 1 / sky));
+      return BRIGHT / (Math.max(...reference) || Math.max(...stars) || 1);
+    };
     return {
       frame: looks,
       points,
       seen,
-      unit: BRIGHT / top,
+      unit: unitFor(forStar || !!system.bodies[target]!.star),
+      groundUnit: unitFor(false),
       beyond: this.discs.some(({ placed: now, i }) => {
         const within = (p: Placed) => {
           const r = this.across(p, i, reaches);
@@ -646,6 +661,7 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
       }),
       star: Math.max(...stars) > 0 ? stars : null,
       brightest: most(ground, stars),
+      ground,
     };
   }
   private discs: Disc[] = [];

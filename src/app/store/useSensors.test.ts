@@ -146,6 +146,26 @@ describe('the sensors view (S16e-9 to S16e-11 in planning/sprint-16e.md)', () =>
     expect(viewOf(S()).view.field).toBeLessThan(mars.view.field);
   });
 
+  it('keeps what is marked for the exposure, by ship, through all its telescopes and views, until another target', () => {
+    openSensors({ ship: 'ship-1', target: 'mars' });
+    expect(viewOf(S()).region).toBeNull();
+    const region = { offset: [1e-6, 0], size: 1e-6 } as const;
+    S().setRegion(region);
+    S().setView({ field: 1e-4, offset: [1e-5, 0] });
+    S().setTelescope('class-30m');
+    S().frameTarget();
+    expect(viewOf(S()).region).toBe(region);
+    S().selectShip('ship-2');
+    expect(viewOf(S()).region).toBeNull();
+    S().selectShip('ship-1');
+    expect(viewOf(S()).region).toBe(region);
+    S().setRegion(null);
+    expect(viewOf(S()).region).toBeNull();
+    S().setRegion(region);
+    S().setTarget('jupiter');
+    expect(viewOf(S()).region).toBeNull();
+  });
+
   it('keeps the zoom it was framed with as the clock runs, drawn within the limits of the moment', () => {
     openSensors({ ship: 'ship-1', target: 'mars' });
     const { view } = viewOf(S());

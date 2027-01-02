@@ -38,6 +38,48 @@ export function lookAt(target: Vec3, { field, offset }: View, width: number): Se
   };
 }
 
+/** A target to turn about, where all that matters is what is beside it. */
+const AHEAD: Vec3 = { x: 1, y: 0, z: 0 };
+
+/** rad from the target, as `View.offset` is: what is at a place in the picture, pixels from its left and bottom edges. */
+export function offsetAt(view: View, width: number, x: number, y: number): [number, number] {
+  const { forward, right, up, focal } = lookAt(AHEAD, view, width);
+  const aside = addScaled(forward, right, (x - width / 2) / focal);
+  const way = addScaled(aside, up, (y - SENSOR_GRID / 2) / focal);
+  const ahead = lookAt(AHEAD, { ...view, offset: [0, 0] }, width);
+  const along = dot(way, ahead.forward);
+  return [Math.atan(dot(way, ahead.right) / along), Math.atan(dot(way, ahead.up) / along)];
+}
+
+/** A part of a picture, pixels from its left and bottom edges. */
+export interface Part {
+  left: number;
+  right: number;
+  low: number;
+  high: number;
+}
+/** Where a square of the sky is in a picture, past its edges too; null if none of it is in it. */
+export function partOf(
+  { offset, size }: { offset: View['offset']; size: number },
+  view: View,
+  width: number,
+): Part | null {
+  const frame = lookAt(AHEAD, view, width);
+  const { x, y, depth } = placeIn(frame, lookAt(AHEAD, { ...view, offset }, width).forward, 0);
+  const half = (frame.focal * size) / 2;
+  const part = { left: x - half, right: x + half, low: y - half, high: y + half };
+  const within = part.right > 0 && part.left < width && part.high > 0 && part.low < SENSOR_GRID;
+  return depth > 0 && within ? part : null;
+}
+/** Whether any of a disc is in a part of a picture. */
+export function meets(
+  { left, right, low, high }: Part,
+  { x, y, disc }: Pick<Placed, 'x' | 'y' | 'disc'>,
+): boolean {
+  const near = (v: number, from: number, to: number) => v - Math.min(to, Math.max(from, v));
+  return Math.hypot(near(x, left, right), near(y, low, high)) <= disc;
+}
+
 /** A body's place in a picture, pixels from its left and bottom edges. */
 export interface Placed {
   x: number;

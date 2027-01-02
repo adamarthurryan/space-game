@@ -836,6 +836,7 @@ function createProbes() {
         settings: settingsOf(s),
         view: shownView(s),
         framed: viewOf(s).framed,
+        region: viewOf(s).region,
         drawn: drawnView(s),
         picture: sources.sensorPicture?.state() ?? null,
         pixels: pixels.map(([x, y]) => sources.sensorPicture?.pixel(x, y) ?? null),

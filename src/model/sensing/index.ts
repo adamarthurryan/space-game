@@ -1,4 +1,5 @@
 /** The layer's public face: import from here. */
+export * from './auto';
 export * from './ccd';
 export * from './eye';
 export * from './framing';

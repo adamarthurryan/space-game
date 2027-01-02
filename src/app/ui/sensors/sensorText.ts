@@ -85,6 +85,22 @@ export function parseExposure(text: string, shown = ''): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+/** What an automatic exposure came to, and why it isn't longer (`model/sensing/auto.ts` has the rules). `marked`: by a part of the picture. */
+export function autoText(reading: SensorReading | null, marked: boolean): string {
+  const part = marked ? 'the brightest of the marked part' : 'the brightest part';
+  if (!reading?.auto) return `As long as ${part} takes to be just under full`;
+  const { end, burns } = reading.auto;
+  const why = {
+    full: `for ${burns ? part.replace('brightest part', 'brightest ground') : part} to be just under full`,
+    smear: 'as longer would smear what is seen by over a pixel',
+    shortest: "this camera's shortest, though what is seen smears",
+    longest: 'the longest there is',
+    nothing: `as there is nothing to see${marked ? ' in the marked part' : ''}, however long it takes`,
+  }[end];
+  const left = { star: '. The star is left to burn out', lava: '. Lava is left to burn out' };
+  return `${formatExposure(reading.exposure.seconds)}, ${why}${burns ? left[burns] : ''}`;
+}
+
 /** Why a time can't be set, or null. */
 export function exposureRefusal(seconds: number, shortest: number): string | null {
   if (seconds > LONGEST) return `At most ${formatExposure(LONGEST)}`;

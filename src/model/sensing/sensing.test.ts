@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { FILTERS, SENSORS, TELESCOPES } from '../../foundation/content/telescopes';
+import {
+  FILTERS,
+  SENSORS,
+  TELESCOPES,
+  type Filter,
+  type Sensor,
+  type Telescope,
+} from '../../foundation/content/telescopes';
 import { AU_KM } from '../../foundation/math/units';
 import type { StarInfo } from '../system/body';
 import {
@@ -47,7 +54,11 @@ import {
   inPixels,
   jinc,
   levelWidth,
+  goesBy,
   LONGEST,
+  NOTHING,
+  standsOut,
+  type InView,
   luminanceOf,
   magnificationOf,
   nightLuminanceOf,
@@ -328,20 +339,28 @@ describe('the CCD', () => {
     expect(Math.sqrt(sum / 4000) / noiseOf(5000, ccd, 1, 9)).toBeCloseTo(1, 1);
   });
 
+  /** The automatic exposure for what is as bright in the picture's pixels as in the camera's. */
+  const auto = (
+    light: readonly number[],
+    t: Telescope,
+    sensor: Sensor,
+    filters: readonly Filter[],
+    moves?: (seconds: number) => number,
+  ) => autoExposure({ real: light, shown: light }, { telescope: t, sensor, filters }, moves);
   const filled = (light: number, t = hubble, sensor = ccd) => {
     const filter = sensor === ccd ? green : FILTERS.clear;
-    const exposure = autoExposure([light], t, sensor, [filter]);
+    const { exposure, end } = auto([light], t, sensor, [filter]);
     const { pixel, shortest } = cameraOf(t, sensor)!;
     const all =
       electrons(light, t, sensor, pixel, exposure, filter) + unwanted(t, sensor, exposure, filter);
-    return { ...exposure, shortest, share: all / sensor.fullWell };
+    return { ...exposure, end, shortest, share: all / sensor.fullWell };
   };
   it('the automatic exposure leaves the brightest pixel at `AUTO_FILL` of the well, the telescope’s own warmth included', () => {
     for (const light of [1e-4, 0.1, 50]) expect(filled(light).share).toBeCloseTo(AUTO_FILL, 3);
     for (const t of TELESCOPES.filter((t) => t.cameras.thermal))
       for (const light of [1e-3, 1, 100])
         expect(filled(light, t, thermal).share, t.id).toBeCloseTo(AUTO_FILL, 3);
-    expect(filled(0)).toMatchObject({ seconds: LONGEST });
+    expect(filled(1e-7)).toMatchObject({ seconds: LONGEST, end: 'longest' });
   });
 
   it('is never shorter than the camera’s shortest: dark filters go in, as few as will do', () => {
@@ -358,8 +377,58 @@ describe('the CCD', () => {
     expect(filled(60).darkFilters).toBeGreaterThan(1);
     // The fastest of three filters to fill sets the time for all.
     const three = [FILTERS.red, green, FILTERS.blue];
-    const all = autoExposure([1, 5, 1], hubble, ccd, three);
-    expect(all).toEqual(autoExposure([5], hubble, ccd, [green]));
+    const all = auto([1, 5, 1], hubble, ccd, three);
+    expect(all).toEqual(auto([5], hubble, ccd, [green]));
+  });
+
+  it('stops at a pixel of smear, by however even a way, but never under the camera’s shortest', () => {
+    const faint = (moves: (s: number) => number, t = hubble) =>
+      auto([1e-4], t, ccd, [green], moves);
+    const still = faint(() => 0);
+    expect(still.end).toBe('full');
+    const { seconds } = still.exposure;
+    expect(faint((s) => s / seconds)).toEqual(still);
+    expect(faint((s) => (10 * s) / seconds)).toEqual({
+      exposure: { seconds: expect.closeTo(seconds / 10, 6) },
+      end: 'smear',
+    });
+    // What goes ever faster, or slower.
+    for (const power of [0.5, 1.5]) {
+      const way = (s: number) => 10 * (s / seconds) ** power;
+      const { exposure, end } = faint(way);
+      expect(end).toBe('smear');
+      expect(way(exposure.seconds)).toBeGreaterThan(0.7);
+      expect(way(exposure.seconds)).toBeLessThan(1.1);
+    }
+    const fast = faint((s) => 1e6 * s);
+    expect(fast).toEqual({ exposure: { seconds: 0.5 }, end: 'shortest' });
+    // What needs dark filters can't be shorter.
+    const bright = auto([60], hubble, ccd, [green], (s) => 1e6 * s);
+    expect(bright).toEqual(auto([60], hubble, ccd, [green]));
+  });
+
+  it('takes a second where there is nothing to see, and no longer than what it is good for', () => {
+    expect(filled(0)).toMatchObject({ seconds: NOTHING, end: 'nothing' });
+    // By a camera that can't take as little; and by one whose own warmth fills it before.
+    expect(filled(0, telescope('webb-class'))).toMatchObject({ seconds: 10.737, end: 'nothing' });
+    expect(filled(0, telescope('close-range-camera'), thermal).seconds).toBeLessThan(NOTHING);
+    // What only the mean of many pixels tells from the grain is something to see.
+    const light = { real: [1e-9], shown: [1e-9] };
+    const taking = { telescope: hubble, sensor: ccd, filters: [green] };
+    expect(standsOut(light, taking)).toBe(false);
+    expect(standsOut(light, { ...taking, many: 1e6 })).toBe(true);
+  });
+
+  it('goes by the ground beside a star or lava, unless that is what is looked at', () => {
+    const all = { real: [9], shown: [9] };
+    const rest = { real: [1], shown: [1] };
+    const view = { all, rest, stars: 0.1, lava: 0.1, forStar: false };
+    const by = (change: Partial<InView>, seen = true) => goesBy({ ...view, ...change }, () => seen);
+    expect(by({})).toBe(rest);
+    expect(by({ stars: 0.6 })).toBe(all);
+    expect(by({ lava: 0.6 })).toBe(all);
+    expect(by({ forStar: true })).toBe(all);
+    expect(by({}, false)).toBe(all);
   });
 
   it('a telescope’s own warmth fills its thermal pixels, and hides worlds colder than it can tell from its noise', () => {
@@ -368,7 +437,7 @@ describe('the CCD', () => {
       const t = telescope(id);
       const { pixel } = cameraOf(t, thermal)!;
       const { clear } = FILTERS;
-      const exposure = autoExposure([0], t, thermal, [clear]);
+      const { exposure } = auto([1e-9], t, thermal, [clear]);
       const noise = noiseOf(0, thermal, unwanted(t, thermal, exposure, clear));
       return kelvinAt((3 * noise) / electrons(1, t, thermal, pixel, exposure, clear));
     };

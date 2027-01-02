@@ -74,3 +74,12 @@
   stroke-width: 1px;
   stroke-opacity: 0.55;
 }
+
+/* What the automatic exposure goes by: as the frames are, but of short lines and brighter, so that it isn't taken for one. */
+.marked {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed var(--color-text);
+  outline: 1px solid color-mix(in srgb, var(--color-halo) 60%, transparent);
+  pointer-events: none;
+}

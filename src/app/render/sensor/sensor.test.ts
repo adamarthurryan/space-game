@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { dot, norm } from '../../../foundation/math/vec3';
 import { SENSOR_GRID, type FieldLimits, type View } from '../../../model/sensing';
 import { dragged } from './sensorInput';
-import { angleBetweenBases, inPicture, lookAt, placeIn, seenTurned } from './sensorFrame';
+import {
+  angleBetweenBases,
+  inPicture,
+  lookAt,
+  meets,
+  offsetAt,
+  partOf,
+  placeIn,
+  seenTurned,
+} from './sensorFrame';
 import { ringLight, ringShare } from '../planetRings';
 
 const view = (field: number, offset: View['offset'] = [0, 0]): View => ({ field, offset });
@@ -26,6 +35,32 @@ describe('where things are in a picture (sprint 16e)', () => {
     const p = placeIn(lookAt(target, view(0.01, [0.001, 0.002]), 1200), target, 1);
     expect(p.x).toBeCloseTo(600 - 102.4, 1);
     expect(p.y).toBeCloseTo(512 - 204.8, 1);
+  });
+
+  it('a place clicked on is a place in the sky: there again however the view then goes, close and wide', () => {
+    for (const field of [1e-5, 1]) {
+      const from = view(field, [0.1 * field, -0.2 * field]);
+      const offset = offsetAt(from, 1200, 900, 300);
+      const marked = { offset, size: field / 10 };
+      const middle = (v: View) => {
+        const { left, right, low, high } = partOf(marked, v, 1200)!;
+        return [(left + right) / 2, (low + high) / 2, right - left];
+      };
+      const [x, y, wide] = middle(from);
+      expect([x, y].map((v) => v!.toFixed(3))).toEqual(['900.000', '300.000']);
+      expect(wide! / 102.4).toBeCloseTo(1, 0);
+      // As a body there is.
+      const body = lookAt(target, { field, offset }, 1200).forward;
+      const other = view(field * 1.5, [0, 0.1 * field]);
+      const p = placeIn(lookAt(target, other, 1200), body, 0);
+      expect(middle(other)[0]).toBeCloseTo(p.x, 3);
+      expect(middle(other)[1]).toBeCloseTo(p.y, 3);
+      expect(partOf(marked, view(field / 20, [-field / 4, 0]), 1200)).toBeNull();
+    }
+    const part = { left: 10, right: 20, low: 10, high: 20 };
+    expect(meets(part, { x: 15, y: 15, disc: 1 })).toBe(true);
+    expect(meets(part, { x: 24, y: 23, disc: 5.1 })).toBe(true);
+    expect(meets(part, { x: 24, y: 23, disc: 4.9 })).toBe(false);
   });
 
   it('looks straight up too', () => {
