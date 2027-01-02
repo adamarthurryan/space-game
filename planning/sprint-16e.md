@@ -983,3 +983,7 @@ Added after step 11. **Decided with the user on 1 January 2027:** an over-expose
 - **For 14e:** nothing was built.
 - **For 16f's review:** the 1 m class's pixel is coarser than what its mirror resolves; whether Webb and Roman should have filters past red.
 - **Checks:** lint, build and format pass, all 3,325 unit tests (191 s) and all 27 smoke files (687 s, two at a time, in software).
+
+### Step 14c: The automatic exposure
+
+- **The sensors view starts with the 0.4 m reflector** and no longer with the Hubble class: the user's decision of 2 January 2027. Only the starting choice changed. The checks that went by the old one choose Hubble themselves now: a time's shortest in `sensors.test.tsx`, and the settings in `sensors-shell.mjs`.

@@ -127,8 +127,8 @@ interface SensorsStore extends SensorsState {
   frameTarget(): void;
 }
 
-/** Sharp enough for worlds across a system, and its exposures are ordinary ones: a choice. */
-const FIRST_TELESCOPE = 'hubble-class';
+/** The user's choice (2 January 2027): its frame takes in a world that is near, where a larger one's shows only a patch. */
+const FIRST_TELESCOPE = 'reflector-400mm';
 /** The one sensor that every telescope carries. */
 const FIRST_SENSOR: SensorId = 'ccd';
 

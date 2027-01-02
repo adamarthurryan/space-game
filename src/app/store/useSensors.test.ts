@@ -35,6 +35,7 @@ describe('the sensors view (S16e-9 to S16e-11 in planning/sprint-16e.md)', () =>
     expect(openSensors()).toBe(true);
     expect(V()).toEqual({ ...before, mainView: 'sensors' });
     expect(S().ship).toBe('ship-2');
+    expect(S().telescope).toBe('reflector-400mm');
     expect(targetOf(S())).toBe('earth');
     S().selectShip('ship-1');
     S().setTarget('moon');

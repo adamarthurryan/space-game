@@ -266,6 +266,7 @@ describe('the panel', () => {
   it('sets a time from the camera’s shortest to an hour, and dark filters', async () => {
     const user = userEvent.setup();
     open();
+    act(() => S().setTelescope('hubble-class'));
     // The Hubble class's shortest, which is longer than what one starts from without a picture.
     pick('Integration', 'Set');
     expect(settingsOf(S()).exposure).toEqual({ seconds: 0.5 });

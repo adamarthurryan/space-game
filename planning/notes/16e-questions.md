@@ -281,3 +281,7 @@ All seven are settled. Where they differ from the suggestions, this holds.
 5. **Shadows and eclipses:** for light in this sprint, for heat later.
 6. **The sprint is split:** 16e finishes the sensors view; 16f has the map, the climate, the Solar System and the telescope review.
 7. **The map's reference pictures may be recorded anew** for the aurora and climate fixes of 16f, with pictures from before and after shown to the user first. Until then the map stays as it is.
+
+### Decided by the user, 2 January 2027
+
+- **The sensors view starts with the 0.4 m reflector,** in place of the Hubble class, which shows only a patch of a world that is near. A telescope already chosen for a ship stays.

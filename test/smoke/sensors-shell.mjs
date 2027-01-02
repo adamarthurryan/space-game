@@ -145,6 +145,10 @@ async function run(page, check) {
   // 2. Its own ship and target. From here the clock stands still: a picture of a world that moves is drawn again and again, and every click waits for it.
   await page.evaluate(() => window.__spaceGame.freeze(true));
   await page.getByRole('tab', { name: 'Sensors' }).click();
+  // The exposure set below is by this one's shortest.
+  await page.evaluate(() =>
+    window.__spaceGame.sensorsStore.getState().setTelescope('hubble-class'),
+  );
   let s = await sensors(page);
   check(
     s.ship === 'ship-2' && s.target === 'earth',
