@@ -6,7 +6,7 @@ The outside sources the project has consulted, with the facts taken from each an
 
 Entry status, where it isn't plain "found": **likely** means a fitting record, but the citation in the repository is too thin to be sure it is the one meant; **not found**; **not a single source**.
 
-621 entries: 549 found, 53 likely, 2 not found, 17 not a single source; 379 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
+623 entries: 551 found, 53 likely, 2 not found, 17 not a single source; 381 with an open-access link. The archived milestone 1 plans (`planning/archive/`) are not covered.
 
 ## 0-9
 
@@ -1648,6 +1648,19 @@ Open access: <https://www.eso.org/public/images/aquarius7255/>
 - The Aquarius detector for heat, 1,024 pixels a side, can be read up to 150 times a second.
 
 Used in: `src/foundation/content/telescopes.ts`
+
+### Espenak EclipseWise
+
+Espenak, F. EclipseWise.com: Total Solar Eclipse of 2024 Apr 08; Total Lunar Eclipse of 2018 Jul 27 (web pages of each eclipse's figures).
+
+Open access: <https://eclipsewise.com/solar/SEprime/2001-2100/SE2024Apr08Tprime.html>, <https://eclipsewise.com/lunar/LEprime/2001-2100/LE2018Jul27Tprime.html>
+
+*Note:* Both pages opened, and the figures taken from a summary of them.
+
+- 8 April 2024: a path 197.5 km wide where the eclipse is greatest, with the Sun 69.8° high; gamma 0.34314, magnitude 1.05656; the Sun's semi-diameter 15′58.2″, the Moon's horizontal parallax 60′56.6″ and radius 0.2722810 of the Earth's (umbra); l1 0.53583, tan f1 0.0046683.
+- 27 July 2018: umbra 0.6521° and penumbra 1.1771° in radius at the Moon, total for 103.8 minutes and partial for 235.4, with its elements. The Earth's shadow is taken larger for its air, by Herald and Sinnott's rule.
+
+Used in: `src/foundation/math/shadows.test.ts`
 
 ### Esposito 1991
 
@@ -4358,6 +4371,18 @@ Open access: <https://science.nasa.gov/photojournal/color-maps-of-dione-2014/>
 - NASA image PIA18434 is a Dione map in infrared-to-ultraviolet colour; its makers sharpened the relief and stretched the contrast.
 
 Used in: `planning/notes/16d-comparison/blind-key.md`
+
+### NASA PIA23437
+
+NASA/JPL-Caltech/SwRI/MSSS (2019). PIA23437: Moon Shadow (Photojournal).
+
+Open access: <https://www.jpl.nasa.gov/images/pia23437-moon-shadow/>
+
+*Note:* Page opened, and the figure taken from a summary of it.
+
+- Io's shadow on Jupiter's cloud tops, seen by Juno on 11 September 2019, is about 3,600 km wide, as wide as Io.
+
+Used in: `src/foundation/math/shadows.test.ts`
 
 ### NASA ring fact sheets
 

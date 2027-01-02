@@ -42,6 +42,7 @@ const FILES = [
   'sensors-pixels',
   'sensors-auto',
   'sensors-stack',
+  'sensors-shadows',
   'generated',
   'systems',
   'surfaces',

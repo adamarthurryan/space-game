@@ -59,6 +59,7 @@ import { createHazeShell, lightRealClouds } from '../haze';
 import { lightClouds } from '../twilight';
 import { AURORA_PX, auroraPhase, AuroraRings } from '../auroraMaterial';
 import { createAtmosphereShell, restyleAtmosphere } from '../atmosphereMaterial';
+import { Shadows } from '../shadows';
 import { desaturateMap } from '../starMaterial';
 import { addNightLights, cloudDrift, createCloudShell } from '../earthMaterial';
 import {
@@ -195,6 +196,8 @@ export class BodyLayer implements MapLayer {
   /** In `frame.order`. */
   readonly bodies: BodyMesh[];
   private readonly real: boolean;
+  /** In real units: what stands in the stars' light (sprint 16e's step 14e). None on the map. */
+  readonly shadows: Shadows | null;
   private readonly light = new PointLight(0xffffff, SUN_INTENSITY, 0, 0);
   private readonly sunIndex: number;
   /** A light per companion star, at body `index`, moving with it (S16b-4). */
@@ -230,6 +233,8 @@ export class BodyLayer implements MapLayer {
     real = false,
   ) {
     this.real = real;
+    const stars = frame.order.filter((id) => getBody(system, id).star).length;
+    this.shadows = real ? new Shadows(stars) : null;
     this.geometry = bodySphere(real ? FINER : 1);
     this.scene = scene;
     this.system = system;
@@ -264,6 +269,7 @@ export class BodyLayer implements MapLayer {
           },
           overhead,
         );
+      if (!body.star) this.shadows?.onGround(material);
       const mesh = new Mesh<BufferGeometry, MeshLambertMaterial | MeshBasicMaterial>(
         this.geometry,
         material,
@@ -339,6 +345,7 @@ export class BodyLayer implements MapLayer {
     if (clouds) {
       const shell = createCloudShell(this.geometry);
       if (b.twilight) lightClouds(shell.material, b.twilight.clouds);
+      this.shadows?.onGround(shell.material);
       b.mesh.add(shell);
       b.clouds = shell;
       // How much is hidden, not a colour.
@@ -372,14 +379,20 @@ export class BodyLayer implements MapLayer {
     }
     const haze = this.hazeOf(b);
     const atmosphere = this.atmosphereOf(b);
-    if (haze) b.air = createHazeShell(this.geometry, haze.limb, [...this.lights, this.shine]);
+    if (haze)
+      b.air = createHazeShell(
+        this.geometry,
+        haze.limb,
+        [...this.lights, this.shine],
+        this.shadows!,
+      );
     else if (atmosphere)
       b.air = createAtmosphereShell(
         this.geometry,
         atmosphere,
         b.twilight?.limb ?? ANY_AIR,
         () => this.light.position,
-        this.real,
+        this.shadows,
       );
     if (b.air) b.mesh.add(b.air);
   }
@@ -489,6 +502,7 @@ export class BodyLayer implements MapLayer {
       // As high as they stand: the finer spheres there keep clear of each other so close.
       shell.mesh.scale.setScalar(1 + CLOUD_TOPS / b.body.radius);
     } else if (b.twilight) lightClouds(shell.mesh.material, b.twilight.clouds);
+    this.shadows?.onGround(shell.mesh.material);
     b.mesh.add(shell.mesh);
     const skin = this.surfaces.add(
       input,
@@ -582,12 +596,14 @@ export class BodyLayer implements MapLayer {
     const own = RINGS_BY_ID[id];
     if (own) {
       const mesh = createRingMesh(own.inner / radius, own.outer / radius);
+      this.shadows?.onRings(mesh.material);
       b.mesh.add(mesh);
       b.litRings = b.rings = mesh;
       this.textures.request(own.texture, (t) => showRingStrip(mesh, t));
       return;
     }
     const mesh = createRingMesh(rings.inner / radius, rings.outer / radius);
+    this.shadows?.onRings(mesh.material);
     b.mesh.add(mesh);
     b.rings = mesh;
     if (rings.kind === 'bright') b.litRings = mesh;

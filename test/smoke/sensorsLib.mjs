@@ -1,4 +1,4 @@
-// What the parts of the sensors view's smoke check share (sprint 16e): `sensors-shell.mjs`, `-picture`, `-points`, `-eye`, `-heat`, `-smear`, `-edge`, `-pixels`, `-auto` and `-stack`. Each
+// What the parts of the sensors view's smoke check share (sprint 16e): `sensors-shell.mjs`, `-picture`, `-points`, `-eye`, `-heat`, `-smear`, `-edge`, `-pixels`, `-auto`, `-stack` and `-shadows`. Each
 // opens a page and a scene of its own, so a change is checked by the parts that it touches, and the whole suite runs them side by side.
 // `node test/smoke/run.mjs sensors` runs them all, and `node test/smoke/run.mjs sensors-heat` one.
 
@@ -87,6 +87,9 @@ export const lookFrom = (page, parent, km, phase, target, telescope, settings = 
     },
     [parent, km, phase, target, telescope, settings],
   );
+/** Stops the clock at another time, s: before a ship is put there. */
+export const atTime = (page, t) =>
+  page.evaluate((t) => void (window.__spaceGame.world.getState().world.clock.t = t), t);
 /** The picture of what is set now, with all the maps that it asked for. */
 export async function drawn(page) {
   await page.waitForFunction(() => window.__spaceGame.sensors().picture?.settled, undefined, {

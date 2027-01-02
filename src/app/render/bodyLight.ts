@@ -376,10 +376,13 @@ void RE_Direct_Body( const in IncidentLight directLight, const in vec3 geometryP
   float held = caught( up, uTall );
 #if defined( UNDER_AIR ) && defined( REAL_UNITS )
   // In real units the air is lit where it is seen, and not as the ground under it is (haze.ts).
-  if ( held > ${LEAST_HELD.toExponential(1)} && directLight.color != vec3( 0.0 ) ) {
+  // And shadows fall on it there, one place at a time: by all of the star's light.
+  vec3 whole = wholeLight( directLight.color );
+  if ( held > ${LEAST_HELD.toExponential(1)} && whole != vec3( 0.0 ) ) {
+    lookFrom( geometryPosition, geometryViewDir );
     vec3 level = normalize( vNormal );
     Haze haze = Haze( uTall, uSeaAir * uAirOn, uDust * vec4( 1.0, 1.0, 1.0, uAirOn ), uHazeLow );
-    reflectedLight.directDiffuse += RECIPROCAL_PI * directLight.color * hazeLight( haze, up, dot( level, geometryViewDir ), dot( directLight.direction, geometryViewDir ), - 1.0, vec3( - 1.0 ) );
+    reflectedLight.directDiffuse += RECIPROCAL_PI * whole * hazeLight( haze, up, dot( level, geometryViewDir ), dot( directLight.direction, geometryViewDir ), - 1.0, vec3( - 1.0 ) );
   }
 #endif
   if ( held > 1e-7 ) {

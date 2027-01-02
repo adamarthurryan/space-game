@@ -87,6 +87,7 @@ interface DebugSources {
     pixel: (x: number, y: number) => object;
     sum: (x: number, y: number, half: number) => object;
     hold: (seed: number | null) => void;
+    shadows: (on: boolean) => void;
   } | null;
   /** Draws the scene once more as it stands, and gives its canvas, to be read before the browser clears it. */
   redraw?: () => HTMLCanvasElement;
@@ -861,6 +862,10 @@ function createProbes() {
     sensorsAtOnce(on: boolean) {
       atOnce = on;
       sources.sensorPicture?.hold(null);
+    },
+    /** Draws the sensors view without the shadows of bodies on each other, and what points hide, or with them again (step 14e): for before and after. */
+    sensorShadows(on: boolean) {
+      sources.sensorPicture?.shadows(on);
     },
     sensorsStore: useSensors,
     saves: useSaves,

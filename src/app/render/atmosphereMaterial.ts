@@ -10,6 +10,7 @@ import {
 } from 'three';
 import type { AtmosphereStyle } from './bodyStyle';
 import { FILM, STARLIGHT } from './exposure';
+import type { Shadows } from './shadows';
 import { CAUGHT } from './twilight';
 
 /**
@@ -37,6 +38,7 @@ void main() {
 
 const fragmentShader = /* glsl */ `
 #include <common>
+// shadows
 #include <logdepthbuf_pars_fragment>
 uniform vec3 uColor;
 uniform float uRim;
@@ -93,7 +95,7 @@ void main() {
   }
 #ifdef REAL_UNITS
   // Light scattered evenly, once. It hides nothing: no alpha.
-  gl_FragColor = vec4(uStarlight * ${(1 / (4 * Math.PI)).toFixed(6)} * glow * mix(uColor, vec3(0.45, 0.55, 0.9), layer / max(glow, 1e-4)), 0.0);
+  gl_FragColor = vec4(uStarlight * starLeft(0, uCenter + place) * ${(1 / (4 * Math.PI)).toFixed(6)} * glow * mix(uColor, vec3(0.45, 0.55, 0.9), layer / max(glow, 1e-4)), 0.0);
 #else
   gl_FragColor = vec4(mix(uColor, vec3(0.45, 0.55, 0.9), layer / max(glow, 1e-4)), clamp(glow, 0.0, 1.0));
 #endif
@@ -106,7 +108,7 @@ const bodyWorld = new Vector3();
  * The shell for a body of unit radius, itself `tall` of its air's scale heights. `sunWorld` gives the Sun's position in scene coordinates;
  * the Sun's direction and the body's centre and radius are set in view space before each draw.
  *
- * With `real` (sprint 16e) it gives back light in the units of `uStarlight`, its star's light there: what air so deep along the limb
+ * With `shadows` it is in real units (sprint 16e): it gives back light in the units of `uStarlight`, its star's light there: what air so deep along the limb
  * scatters evenly. That is for the real worlds and giants. Generated worlds with ground have `createHazeShell` (`haze.ts`) there.
  */
 export function createAtmosphereShell(
@@ -114,7 +116,7 @@ export function createAtmosphereShell(
   style: AtmosphereStyle,
   tall: number,
   sunWorld: () => Vector3,
-  real = false,
+  shadows: Shadows | null = null,
 ): Mesh<SphereGeometry, ShaderMaterial> {
   const uniforms = {
     uColor: { value: new Color(style.color) },
@@ -127,13 +129,15 @@ export function createAtmosphereShell(
     uCenter: { value: new Vector3() },
     uRadius: { value: 1 },
     uShell: { value: style.scale },
-    ...(real && { uStarlight: { value: new Color(0, 0, 0) } }),
+    ...(shadows && { uStarlight: { value: new Color(0, 0, 0) }, ...shadows.uniforms }),
   };
   const material = new ShaderMaterial({
     vertexShader,
-    fragmentShader,
+    fragmentShader: shadows
+      ? fragmentShader.replace('// shadows', () => shadows.code)
+      : fragmentShader,
     uniforms,
-    ...(real && { defines: { REAL_UNITS: 1 }, premultipliedAlpha: true }),
+    ...(shadows && { defines: { REAL_UNITS: 1 }, premultipliedAlpha: true }),
     transparent: true,
     blending: AdditiveBlending,
     depthWrite: false,
@@ -142,7 +146,7 @@ export function createAtmosphereShell(
   mesh.name = 'atmosphere';
   mesh.scale.setScalar(style.scale);
   // After the clouds, which say how much of it shows.
-  if (real) mesh.renderOrder = 0.5;
+  if (shadows) mesh.renderOrder = 0.5;
   mesh.onBeforeRender = (_r, _s, camera: Camera) => {
     setSunDir(mesh, camera, sunWorld(), uniforms.uSunDir.value);
     uniforms.uCenter.value.copy(bodyWorld).applyMatrix4(camera.matrixWorldInverse);

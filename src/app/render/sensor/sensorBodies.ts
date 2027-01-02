@@ -15,9 +15,18 @@ import {
   Scene,
   Vector3,
   WebGLRenderTarget,
+  type Vector4,
   type Color,
   type WebGLRenderer,
 } from 'three';
+import {
+  fallsOn,
+  hiddenOver,
+  hiddenShare,
+  mostHidden,
+  shadowAt,
+  type Ball,
+} from '../../../foundation/math/shadows';
 import { addScaled, dot, norm, scale, sub, type Vec3 } from '../../../foundation/math/vec3';
 import {
   BAND_RANGES,
@@ -42,10 +51,12 @@ import { BodyLayer, type BodyMesh } from '../layers/BodyLayer';
 import { createMapFrame, updateFrameBodies, type MapFrame } from '../mapFrame';
 import { drawnReach, SHAPE_FROM_PX } from '../minorBody';
 import { ringLight, ringShare, stripAlpha } from '../planetRings';
+import { MOST_CASTERS } from '../shadows';
 import { MAP_LIFT } from '../starMaterial';
 import type { SurfaceTextures } from '../surfaceTextures';
 import { AROUND, AROUND_OF, aroundSize } from './halo';
 import { HeatBodies, starsHeat } from './heatBodies';
+import { PointCovers, type Cover } from './pointCovers';
 import {
   angleBetweenBases,
   inPicture,
@@ -85,6 +96,11 @@ const MAP_ACROSS = 4096;
  */
 const PARTS = 8;
 
+/** What hides less of a star than this from everywhere on a body casts no shadow on it: Venus before the Sun, as the Earth has it, hides 0.001. */
+const LEAST_HIDDEN = 1.5e-3;
+/** km: planets smaller than this shade nothing but their own moons and rings. */
+const SHADING_PLANET = 1000;
+
 /** Where a picture is taken from: a place by a body, km. */
 export interface Stand {
   body: BodyId;
@@ -100,6 +116,13 @@ export interface Shutter {
   step: number;
 }
 
+/** A point of a trail; `lit` is how much of its light it has there over what it has on the mean: less in a shadow. */
+interface TrailPoint {
+  x: number;
+  y: number;
+  lit: number;
+}
+
 /** A body too small to show a disc, where it is in the picture. */
 export interface SeenPoint {
   id: BodyId;
@@ -112,7 +135,7 @@ export interface SeenPoint {
   disc: number;
   /** Pixels that it goes in the exposure; and, if it is smeared, where it is at evenly spread moments of it, each with an even share of its light: `hidden` ones are left out. */
   moved: number;
-  trail: { of: number; at: { x: number; y: number }[] } | null;
+  trail: { of: number; at: TrailPoint[] } | null;
 }
 
 /** What was made of a body in this picture, for the debug handle. */
@@ -122,12 +145,18 @@ export type Seen = {
   /** Pixels that it, or its ground, moves in the exposure, and at how many moments of it it was drawn. */
   moved: number;
   moments: number;
+  /** Of a disc: what was taken to stand in its stars' light, the largest first. */
+  shadedBy: BodyId[];
+  /** Of its stars' light, the share that reaches it. */
+  lit: number;
 } & Omit<Placed, 'depth'>;
 
 /** A scene to draw: the discs are in the layer. */
 export interface SensorView {
   frame: SensorFrame;
   points: SeenPoint[];
+  /** What the points hide of the discs behind them. */
+  covers: Cover[];
   seen: Seen[];
   /** How many of the picture's units a W/m²/sr is. */
   unit: number;
@@ -174,6 +203,8 @@ interface Ways {
   moved: number[];
   /** The same as its picture can tell: its ground's turning in the smallest parts of its map (`MAP_ACROSS`) once those are wider than a pixel. */
   told: number[];
+  /** How many pixels the shadows on it move, or for blurred ones, how many parts of their blur. */
+  swept: number[];
 }
 
 const sum = (a: Bands, b: Bands): Bands => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -204,8 +235,11 @@ const HERE: Vec3 = { x: 0, y: 0, z: 0 };
  * is put over what is behind it, with the mean of what it hides. So what stands still is drawn once, and a small moon's long trail costs little.
  * The mean of two that move one before the other is right but for where both are smeared at once.
  *
- * Left out: shadows that bodies cast on each other (eclipses), and light from a third world. A world's brightest neighbour, its planet or
- * the brightest of its moons, does shed light on it (`shine`).
+ * **Shadows** (step 14e): each body is drawn with what may stand in its stars' light as it is then (`shade`, `../shadows.ts`), at each moment of a smear too. One too small for a
+ * disc loses the mean over its ball (`litOf`), and takes away what it hides of a disc behind it (`covers`). In heat there are none yet.
+ *
+ * Left out: light from a third world. A world's brightest neighbour, its planet or the brightest of its moons, does shed light on it (`shine`): less if that is itself in a
+ * shadow, and no matter what stands between the two.
  */
 export class SensorBodies {
   private readonly system: BodySystem;
@@ -217,6 +251,11 @@ export class SensorBodies {
   /** The stars, by index, in the order of the layer's lights. */
   private readonly stars: number[];
   private readonly children: number[][];
+  /** What may ever shade a body: the stars, the planets, and its own planet with all its moons. */
+  private readonly shaders: number[][];
+  private readonly covers = new PointCovers();
+  /** Off for checks alone: then nothing shades or covers another. */
+  shadowed = true;
   /** One body at a time, smoothed at its edges, with how much of what is behind it it hides. */
   private readonly one = single();
   /** The same for the picture's surroundings, which are drawn small. */
@@ -265,6 +304,22 @@ export class SensorBodies {
       const parent = system.bodies[id]!.parentId;
       if (parent !== null) this.children[indexOf[parent]!]!.push(i);
     });
+    const planetOf = (i: number): number => {
+      for (;;) {
+        const { parentId } = this.body(i);
+        if (parentId === null || this.body(indexOf[parentId]!).star) return i;
+        i = indexOf[parentId]!;
+      }
+    };
+    const planets = order.map((_, i) => planetOf(i));
+    this.shaders = planets.map((mine, i) => {
+      if (this.body(i).star) return [];
+      return planets.flatMap((its, k) => {
+        const { star, radius } = this.body(k);
+        const may = star || its === mine || (its === k && radius >= SHADING_PLANET);
+        return may && k !== i ? [k] : [];
+      });
+    });
     const material = new RawShaderMaterial({
       glslVersion: GLSL3,
       uniforms: { uOne: { value: this.one.texture }, uShare: { value: 1 } },
@@ -293,13 +348,85 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
 
   private body = (i: number): Body => this.layer.bodies[i]!.body;
 
+  private ball = (i: number, at: readonly Vec3[] = this.at): Ball => ({
+    r: at[i]!,
+    radius: this.body(i).radius,
+  });
+
+  /** The largest of what shades any of a body, out to its `reach`, from any of its stars: at the most as many as the shader takes. */
+  private castersOf(i: number): number[] {
+    if (!this.shadowed) return [];
+    const reach = this.reachOf(i);
+    const here = this.at[i]!;
+    return this.shaders[i]!.filter((k) => {
+      const other = this.ball(k);
+      return this.stars.some((s) => {
+        if (s === k) return false;
+        const star = this.ball(s);
+        const shadow = shadowAt(star, other, here);
+        return (
+          fallsOn(shadow, reach) &&
+          mostHidden(star, other, Math.max(shadow.beyond - reach, 1)) >= LEAST_HIDDEN
+        );
+      });
+    })
+      .sort((a, b) => this.body(b).radius - this.body(a).radius)
+      .slice(0, MOST_CASTERS);
+  }
+
+  /** The share of one star's light that others leave a body, on the mean over its ball. */
+  private leftOf(i: number, s: number, at: readonly Vec3[] = this.at): number {
+    let left = 1;
+    if (!this.shadowed) return left;
+    for (const k of this.shaders[i]!)
+      if (k !== s) left *= 1 - hiddenOver(this.ball(s, at), this.ball(k, at), this.ball(i, at));
+    return left;
+  }
+  /** …and of all its stars' together, by their green light. */
+  private litOf(i: number, at: readonly Vec3[] = this.at): number {
+    if (this.thermal || this.body(i).star) return 1;
+    let [all, left] = [0, 0];
+    this.stars.forEach((s, k) => {
+      const light = this.lights[i]![k]![1];
+      all += light;
+      left += light * this.leftOf(i, s, at);
+    });
+    return all > 0 ? left / all : 1;
+  }
+
+  /**
+   * How far the shadows on a body go in the picture while everything goes from one place to another: pixels, or for one whose edge is soft over more than a few
+   * of them, quarters of that edge.
+   */
+  private sweepOf(i: number, from: readonly Vec3[], to: readonly Vec3[], { disc }: Placed): number {
+    const { radius } = this.body(i);
+    const reach = this.reachOf(i);
+    const scaled = disc / radius;
+    const sight = scale(to[i]!, 1 / norm(to[i]!));
+    let most = 0;
+    for (const s of this.stars)
+      for (const k of this.shaders[i]!) {
+        if (k === s) continue;
+        const a = shadowAt(this.ball(s, from), this.ball(k, from), from[i]!);
+        const b = shadowAt(this.ball(s, to), this.ball(k, to), to[i]!);
+        if (!fallsOn(a, reach, b)) continue;
+        if (mostHidden(this.ball(s, to), this.ball(k, to), Math.max(b.beyond - reach, 1)) < LEAST_HIDDEN) continue; // prettier-ignore
+        const way = sub(b.aside, a.aside);
+        const across = norm(addScaled(way, sight, -dot(way, sight)));
+        // It crosses no more than all that there is.
+        const gone = Math.min(across, 2 * reach) * scaled;
+        most = Math.max(most, gone / Math.max(1, ((b.penumbra - b.umbra) * scaled) / 4));
+      }
+    return most;
+  }
+
   /** W/m² in each band at body `to`, from the lit ball of body `from`. */
   private shed(from: number, to: number): Bands {
     const here = this.at[to]!;
     return this.flux(from, here);
   }
-  /** W/m² in each band at a place, from a body as a point. */
-  private flux(i: number, from: Vec3): Bands {
+  /** W/m² in each band at a place, from a body as a point; `shaded`: with what it loses in others' shadows. */
+  private flux(i: number, from: Vec3, shaded = true): Bands {
     if (this.thermal) return this.warmthFrom(i, from);
     const { radius, star } = this.body(i);
     const at = this.at[i]!;
@@ -308,7 +435,7 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
     const { rings } = this.body(i);
     let all = DARK;
     this.stars.forEach((s, k) => {
-      const light = this.lights[i]![k]!;
+      const light = times(this.lights[i]![k]!, shaded ? this.leftOf(i, s) : 1);
       const phase = angleAt(at, this.at[s]!, from);
       const body = { radius, reflectance: this.means[i]! };
       all = sum(all, pointFlux(body, light, phase, distance));
@@ -440,7 +567,7 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
   private follow(reaches: readonly number[], shutter: Shutter): Ways | null {
     const { t, stand, view } = this.asked;
     if (!(shutter.seconds > 0)) return null;
-    const ways: Omit<Ways, 'moved' | 'told'> = { at: [], placed: [], turned: [] };
+    const ways: Omit<Ways, 'moved' | 'told' | 'swept'> = { at: [], placed: [], turned: [] };
     const see = (k: number) => {
       const when = k === PARTS ? t : t - shutter.seconds * (1 - k / PARTS);
       const looks = this.place(when, k === PARTS ? stand : shutter.from(when));
@@ -475,13 +602,31 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
         const part = this.layer.bodies[i]!.shaped ? 1 : (last.disc * 2 * Math.PI) / MAP_ACROSS;
         return { px: moved + ground, told: moved + ground / Math.max(1, part) };
       });
+    const sweptBy = (ks: readonly number[]): number[] =>
+      this.at.map((_, i) => {
+        const shows = (k: number) => ways.placed[k]![i]!.near && ways.placed[k]![i]!.disc >= SHAPE_FROM_PX; // prettier-ignore
+        if (this.thermal || !this.shadowed || !ks.some(shows)) return 0;
+        let all = 0;
+        for (let n = 1; n < ks.length; n++) {
+          const [a, b] = [ks[n - 1]!, ks[n]!];
+          all += this.sweepOf(i, ways.at[a]!, ways.at[b]!, ways.placed[b]![i]!);
+        }
+        return all;
+      });
     see(0);
     see(PARTS);
-    if (movedBy([0, PARTS]).every(({ told }) => momentsOf(told, 1, 2) === 1)) return null;
+    const still = (px: number) => momentsOf(px, 1, 2) === 1;
+    if (movedBy([0, PARTS]).every(({ told }) => still(told)) && sweptBy([0, PARTS]).every(still))
+      return null;
     const all = Array.from({ length: PARTS + 1 }, (_, k) => k);
     all.slice(1, -1).forEach(see);
     const moved = movedBy(all);
-    return { ...ways, moved: moved.map((m) => m.px), told: moved.map((m) => m.told) };
+    return {
+      ...ways,
+      moved: moved.map((m) => m.px),
+      told: moved.map((m) => m.told),
+      swept: sweptBy(all),
+    };
   }
 
   /** What `follow` says of another exposure of the picture that `look` last worked out. */
@@ -510,7 +655,7 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
   private trailOf(i: number, ways: Ways, discs: readonly number[]): SeenPoint['trail'] {
     const moments = momentsOf(ways.moved[i]!, this.asked.shutter!.step, MOST_MOMENTS);
     if (moments === 1) return null;
-    const at: { x: number; y: number }[] = [];
+    const at: TrailPoint[] = [];
     for (let n = 0; n < moments; n++) {
       const along = ((n + 0.5) / moments) * PARTS;
       const k = Math.floor(along);
@@ -523,9 +668,35 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
       const here = between(i);
       if (discs.some((d) => d !== i && hides(between(d), this.body(d).radius, here))) continue;
       const mix = (u: number, v: number) => u + (v - u) * (along - k);
-      at.push({ x: mix(a.x, b.x), y: mix(a.y, b.y) });
+      const places = this.at.map((_, body) => body === i || this.shaders[i]!.includes(body) ? between(body) : HERE); // prettier-ignore
+      at.push({ x: mix(a.x, b.x), y: mix(a.y, b.y), lit: this.litOf(i, places) });
     }
-    return { of: moments, at };
+    const mean = at.reduce((sum, p) => sum + p.lit, 0) / (at.length || 1);
+    return { of: moments, at: at.map((p) => ({ ...p, lit: mean > 0 ? p.lit / mean : 1 })) };
+  }
+  /** Of a point, the share of its stars' light that reaches it in an exposure, on the mean. */
+  private litIn(i: number, ways: Ways | null): number {
+    if (!ways) return this.litOf(i);
+    return ways.at.slice(1).reduce((sum, at) => sum + this.litOf(i, at), 0) / PARTS;
+  }
+
+  /** Each point less what nearer ones hide of it: a planet before its star, as seen from far off. Two that leave a trail aren't looked at. */
+  private beforeEachOther(points: readonly SeenPoint[]): SeenPoint[] {
+    const { indexOf } = this.frame;
+    return points.map((p) => {
+      const at = this.at[indexOf[p.id]!]!;
+      const far = norm(at);
+      let left = 1;
+      for (const q of points) {
+        if (q === p || p.trail || q.trail) continue;
+        if (Math.hypot(p.x - q.x, p.y - q.y) >= p.disc + q.disc) continue;
+        const by = this.at[indexOf[q.id]!]!;
+        if (norm(by) >= far) continue;
+        // Their discs are in pixels, and so is how far they are apart.
+        left *= 1 - hiddenShare(p.disc, q.disc, Math.hypot(p.x - q.x, p.y - q.y));
+      }
+      return left < 1 ? { ...p, flux: times(p.flux, left) } : p;
+    });
   }
 
   /**
@@ -594,18 +765,22 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
         placed: placed[i]!,
         reach: reaches[i]!,
         inside: comes(i, 0),
-        told: movedOf(i, 'told'),
+        told: movedOf(i, 'told') + (ways?.swept[i] ?? 0),
         behind: behind(i),
         box: [0, 0, 0, 0] as Box,
       }))
       .sort((a, b) => b.placed.distance - a.placed.distance);
 
-    const points: SeenPoint[] = [];
+    let points: SeenPoint[] = [];
+    const covers: Cover[] = [];
     const seen: Seen[] = [];
     order.forEach((id, i) => {
       const { x, y, distance, disc } = placed[i]!;
-      const note = (as: Seen['as'], moved: number, moments = 1) =>
-        seen.push({ id, as, x, y, distance, disc, moved, moments });
+      const note = (as: Seen['as'], moved: number, moments = 1) => {
+        const casters = thermal || as !== 'disc' ? [] : this.castersOf(i);
+        const shadedBy = casters.map((k) => order[k]!);
+        seen.push({ id, as, x, y, distance, disc, moved, moments, shadedBy, lit: this.litOf(i) });
+      };
       const at = this.at[i]!;
       const hidden = discs.some((k) => k !== i && hides(this.at[k]!, this.body(k).radius, at));
       if (discs.includes(i)) return comes(i, 0) && note(hidden ? 'hidden' : 'disc', movedOf(i));
@@ -615,8 +790,14 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
       note(hidden ? 'hidden' : 'point', moved, trail?.of);
       if (trail ? trail.at.length === 0 : hidden) return;
       const star = !!this.body(i).star;
-      points.push({ id, x, y, flux: this.flux(i, HERE), star, disc, moved, trail });
+      const flux = thermal || star ? this.flux(i, HERE) : times(this.flux(i, HERE, false), this.litIn(i, ways)); // prettier-ignore
+      points.push({ id, x, y, flux, star, disc, moved, trail });
+      // In heat not yet: nothing in its picture is to change before shadows cool the ground there too.
+      if (thermal || !this.shadowed) return;
+      for (const p of trail?.at ?? [{ x, y }])
+        covers.push({ x: p.x, y: p.y, disc, share: 1 / (trail?.of ?? 1) });
     });
+    if (!thermal && this.shadowed) points = this.beforeEachOther(points);
 
     // The light there is to hold: the target's own when it is a star, else the lit ground's.
     let ground = DARK;
@@ -642,6 +823,7 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
     return {
       frame: looks,
       points,
+      covers,
       seen,
       unit: unitFor(forStar || !!system.bodies[target]!.star),
       groundUnit: unitFor(false),
@@ -682,6 +864,7 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
   draw(renderer: WebGLRenderer, view: SensorView, to: WebGLRenderTarget): void {
     const inside = this.discs.filter((d) => d.inside);
     this.lay(renderer, view, inside, to, this.one, { scale: 1, x: 0, y: 0 });
+    if (inside.length > 0) this.covers.draw(renderer, to, view.covers);
   }
 
   /**
@@ -868,7 +1051,10 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 
     if (this.thermal) this.heat!.put(b, this.means[i]!, this.t, unit);
-    else this.light(i, unit);
+    else {
+      this.light(i, unit);
+      this.shade(i, frame, eye, placed.depth / focal);
+    }
     d.box = boxOf(placed, over, width, height);
     one.scissor.set(...d.box);
     b.mesh.visible = !this.thermal;
@@ -918,17 +1104,45 @@ void main() { outColor = uShare * texelFetch( uOne, ivec2( gl_FragCoord.xy ), 0 
     if (starlight) setColour(starlight.value as Color, lights[0]!, unit);
     b.aurora?.setUnit(unit);
     if (rings && b.rings) {
-      let all = DARK;
-      this.stars.forEach((s, k) => {
-        all = sum(all, times(lights[k]!, this.ringLight(b, at[s]!, HERE)[0] / Math.PI));
-      });
       const { by } = ringLight(rings, b.body.id in RINGS_BY_ID);
-      const own = all.map((v, k) => v * by[k]!) as unknown as Bands;
-      setColour(b.rings.material.color, own, unit / stripAlpha(rings));
+      this.stars.forEach((s, k) => {
+        const share = this.ringLight(b, at[s]!, HERE)[0] / Math.PI;
+        const own = lights[k]!.map((v, c) => v * share * by[c]!) as unknown as Bands;
+        setColour(layer.shadows!.uniforms.uRingLit.value[k]!, own, unit / stripAlpha(rings));
+      });
+      b.rings.material.color.setRGB(1, 1, 1);
     }
   }
 
+  /** Says what stands in the light of the body about to be drawn, as all of them are at the moment drawn. `pixel`: km, how large one is there. */
+  private shade(i: number, { right, up, forward }: SensorFrame, eye: Vec3, pixel: number): void {
+    const u = this.layer.shadows!.uniforms;
+    const b = this.layer.bodies[i]!;
+    /** In the camera's frame: worked out here, as a shader's numbers would lose the kilometres. */
+    const put = (to: Vector4, k: number) => {
+      const r = sub(this.at[k]!, eye);
+      to.set(dot(r, right), dot(r, up), -dot(r, forward), this.body(k).radius);
+    };
+    this.stars.forEach((s, k) => put(u.uStarBalls.value[k]!, s));
+    put(u.uOwnBall.value, i);
+    if (!this.shadowed) u.uOwnBall.value.w = 0;
+    const casters = this.castersOf(i);
+    casters.forEach((k, n) => put(u.uCasters.value[n]!, k));
+    u.uCasting.value = casters.length;
+    const { rings } = b.body;
+    const strip = rings?.kind === 'bright' && b.rings?.visible ? b.rings.material.map : null;
+    u.uRingStrip.value = strip;
+    // Faint ones take no light to speak of, and are drawn thicker than they are.
+    u.uRingSpan.value.set(0, 0, 0, 0);
+    if (!rings || !strip || !this.shadowed) return;
+    const p = pole.set(0, 1, 0).applyQuaternion(b.mesh.quaternion);
+    u.uRingPole.value.set(dot(p, right), dot(p, up), -dot(p, forward));
+    const { inner, outer } = RINGS_BY_ID[b.body.id] ?? rings;
+    u.uRingSpan.value.set(inner, outer, (strip.image as { width: number }).width, pixel);
+  }
+
   dispose(): void {
+    this.covers.dispose();
     this.heat?.dispose();
     this.layer.dispose();
     this.one.dispose();

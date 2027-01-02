@@ -209,19 +209,36 @@ const TWINS = [
         haze: { tall: 120, gas: [0, 0, 0], dust: 1, grains: [1, 1, 1], low: 1 },
         deck: [0.8, 0.6, 0.3],
       },
+      // Where a shadow lies over a part of the line of sight.
+      {
+        haze: { tall: 750, gas: [0.05, 0.1, 0.25], dust: 0.1, grains: [0.9, 0.7, 0.4], low: 0.3 },
+        shadow: true,
+      },
+      {
+        haze: { tall: 120, gas: [0, 0, 0], dust: 1, grains: [1, 1, 1], low: 1 },
+        deck: [0.8, 0.6, 0.3],
+        shadow: true,
+      },
     ],
-    async setup(_, { haze, deck = null }) {
+    async setup(_, { haze, deck = null, shadow = false }) {
       const { HAZE, hazeLight } = await import('/src/app/render/haze.ts');
       const { CAUGHT } = await import('/src/app/render/twilight.ts');
       const list = (v) => v.map((x) => x.toFixed(9)).join(', ');
       const { tall, gas, dust, grains, low } = haze;
       return {
-        code: `#include <common>\n${CAUGHT}${HAZE}`,
+        code: `#include <common>
+          ${shadow ? '#define SHADOWED\nfloat hazeLit( const in float s, const in float tall ) { return 1.0 / ( 1.5 + 0.1 * ( s - 2.0 ) * ( s - 2.0 ) ); }' : ''}
+          ${CAUGHT}${HAZE}`,
         main: `
           Haze haze = Haze( ${tall.toFixed(1)}, vec3( ${list(gas)} ), vec4( ${list([...grains, dust])} ), ${low.toFixed(3)} );
           gl_FragColor = vec4( hazeLight( haze, a.x, a.y, a.z, a.w, vec3( ${list(deck ?? [-1, -1, -1])} ) ), 0.0 );`,
         twin: ([up, eye, apart, over]) =>
-          hazeLight(haze, { up, eye, apart, over: over < 0 ? null : over }, deck),
+          hazeLight(
+            haze,
+            { up, eye, apart, over: over < 0 ? null : over },
+            deck,
+            shadow ? (s) => 1 / (1.5 + 0.1 * (s - 2) ** 2) : undefined,
+          ),
       };
     },
   },
@@ -367,6 +384,75 @@ const TWINS = [
         twin: ([r, g, b, sun, , , up]) => {
           const shown = glowShown(0.2126 * r + 0.7152 * g + 0.0722 * b, sun, up, look);
           return [r, g, b].map((c) => c * shown);
+        },
+      };
+    },
+  },
+  {
+    name: 'shadows: the share of a disc that another covers',
+    cases: [0.01, 0.3, 0.9, 1, 1.05, 2, 3.9, 4.1, 50, 800].flatMap((other) =>
+      [0, 0.01, 0.2, 0.5, 0.7, 0.99, 1.1].map((part) => [
+        0.00465,
+        0.00465 * other,
+        0.00465 * (Math.abs(other - 1) + part * (1 + other - Math.abs(other - 1))),
+      ]),
+    ),
+    async setup() {
+      const { HIDDEN } = await import('/src/app/render/shadows.ts');
+      const { hiddenShare } = await import('/src/foundation/math/shadows.ts');
+      return {
+        code: `#include <common>\n${HIDDEN}`,
+        main: 'gl_FragColor = vec4( hiddenShare( a.x, a.y, a.z ), 0.0, 0.0, 0.0 );',
+        twin: ([own, other, apart]) => [hiddenShare(own, other, apart)],
+      };
+    },
+  },
+  {
+    // A world's ground, km from its middle: a moon and a far planet before the first of two stars, the moon beside the second, and rings.
+    name: "shadows: what moons and rings leave of two stars' light",
+    cases: [0, 0.2, 0.5, 0.9, 1, 1.1, 1.3, 2].flatMap((off) =>
+      [-9000, 1500, 9000].map((z) => [20_000, 3000 * off, z + 400 * off]),
+    ),
+    async setup(lab) {
+      const { Shadows, throughRings } = await import('/src/app/render/shadows.ts');
+      const { hiddenFrom } = await import('/src/foundation/math/shadows.ts');
+      const ball = (x, y, z, radius) => ({ r: { x, y, z }, radius });
+      const stars = [ball(1.5e8, 0, 3e7, 7e5), ball(4e8, 3e8, 5e7, 4e5)];
+      const casters = [ball(420_000, 1500, 82_000, 2600), ball(3e7, 1000, 6e6, 30_000)];
+      const alpha = 0.6;
+      const strip = new lab.THREE.DataTexture(
+        new Uint8Array(4 * 16).fill(Math.round(255 * alpha)),
+        16,
+        1,
+      );
+      strip.needsUpdate = true;
+      const shadows = new Shadows(2);
+      const u = shadows.uniforms;
+      const put = (to, { r, radius }) => to.set(r.x, r.y, r.z, radius);
+      stars.forEach((b, k) => put(u.uStarBalls.value[k], b));
+      casters.forEach((b, k) => put(u.uCasters.value[k], b));
+      u.uCasting.value = casters.length;
+      u.uOwnBall.value.set(0, 0, 0, 22_000);
+      u.uRingPole.value.set(0, 0, 1);
+      u.uRingSpan.value.set(30_000, 60_000, 16, 1);
+      u.uRingStrip.value = strip;
+      return {
+        code: `#include <common>\n${shadows.code}`,
+        uniforms: u,
+        main: 'gl_FragColor = vec4( starLeft( 0, a.xyz ), starLeft( 1, a.xyz ), starLeft( 2, a.xyz ), 0.0 );',
+        twin: ([x, y, z]) => {
+          const left = stars.map((star) => {
+            const way = [star.r.x - x, star.r.y - y, star.r.z - z];
+            const up = way[2] / Math.hypot(...way);
+            const on = -z / way[2];
+            const out = Math.hypot(x + on * way[0], y + on * way[1]);
+            const rings =
+              on > 0 && out > 30_000 && out < 60_000
+                ? throughRings(Math.round(255 * alpha) / 255, up)
+                : 1;
+            return casters.reduce((l, c) => l * (1 - hiddenFrom({ x, y, z }, star, c)), rings);
+          });
+          return [...left, 1];
         },
       };
     },

@@ -238,6 +238,10 @@ export class SensorRenderer {
         this.held = seed;
         this.key = [];
       },
+      shadows: (on) => {
+        this.bodies.shadowed = on;
+        this.key = [];
+      },
     });
   }
 
@@ -556,7 +560,8 @@ export class SensorRenderer {
     const points = seen.points.flatMap(({ x: px, y: py, flux, trail, star }) => {
       const [a, b, c] = times(channels(flux), seen.unit / pixel ** 2 / (trail?.of ?? 1));
       const light: Bands = [a, thermal && !star ? a : b, c];
-      return (trail?.at ?? [{ x: px, y: py }]).map((at) => ({ ...at, light }));
+      if (!trail) return [{ x: px, y: py, light }];
+      return trail.at.map(({ x, y, lit }) => ({ x, y, light: times(light, lit) }));
     });
     /** A trail's points lie over each other: each is drawn to where it is fainter still. */
     const overlap = seen.points.some((p) => p.trail) ? 3 : 1;

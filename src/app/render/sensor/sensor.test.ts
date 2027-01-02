@@ -13,6 +13,7 @@ import {
   seenTurned,
 } from './sensorFrame';
 import { ringLight, ringShare } from '../planetRings';
+import { coversOf } from './pointCovers';
 
 const view = (field: number, offset: View['offset'] = [0, 0]): View => ({ field, offset });
 const at = (x: number, y: number, z: number) => ({ x, y, z });
@@ -163,5 +164,33 @@ describe("rings' light in real units", () => {
       ringShare(0.5, 0.4, 0.4003, false, 1),
       3,
     );
+  });
+});
+
+describe('what bodies too small for a disc hide (sprint 16e, step 14e)', () => {
+  const size = 20;
+  const places = (hidden: Map<number, number>) =>
+    [...hidden].map(([k, h]) => ({ x: (k % size) + 0.5, y: Math.floor(k / size) + 0.5, h }));
+  it('is as large as they are, where they are, and never more than a pixel holds', () => {
+    for (const disc of [0.05, 0.29, 0.5, 1, 1.25])
+      for (const [x, y] of [
+        [10, 10],
+        [7.31, 9.78],
+        [8.5, 8.5],
+      ] as const) {
+        // prettier-ignore
+        const all = places(coversOf([{ x, y, disc, share: 1 }], size, size));
+        const area = all.reduce((a, p) => a + p.h, 0);
+        expect(area).toBeCloseTo(Math.PI * disc * disc, 9);
+        expect(all.reduce((a, p) => a + p.h * p.x, 0) / area).toBeCloseTo(x, 1);
+        expect(all.reduce((a, p) => a + p.h * p.y, 0) / area).toBeCloseTo(y, 1);
+        expect(Math.max(...all.map((p) => p.h))).toBeLessThan(1.02);
+      }
+  });
+  it('is shared out along a trail, and cut off at the picture’s edge', () => {
+    const along = [4.5, 8.5].map((x) => ({ x, y: 5.5, disc: 0.2, share: 0.5 }));
+    const all = places(coversOf(along, size, size));
+    expect(all.filter((p) => p.h > 0).map((p) => p.h)).toEqual([0.02 * Math.PI, 0.02 * Math.PI].map((v) => expect.closeTo(v, 9))); // prettier-ignore
+    expect(coversOf([{ x: -3, y: 5, disc: 1, share: 1 }], size, size).size).toBe(0);
   });
 });

@@ -1,6 +1,6 @@
 # Guide to the `math/` layer
 
-`src/foundation/math/` is the bottom of the layer stack. It holds the general numerical tools every other layer uses: float64 vectors, units and constants, calendar and sim time, root finding, a seeded random number generator and a priority queue. Nothing here knows about orbits, bodies or ships. It imports nothing outside itself (only `time.ts` imports `units.ts`).
+`src/foundation/math/` is the bottom of the layer stack. It holds the general numerical tools every other layer uses: float64 vectors, the shadows of balls (`shadows.ts`, sprint 16e), units and constants, calendar and sim time, root finding, a seeded random number generator and a priority queue. Nothing here knows about orbits, bodies or ships. It imports nothing outside itself (only `time.ts` imports `units.ts`).
 
 This guide describes the code as it stands at the close of sprint 16d (milestone 2). The rules behind it are in [architecture.md](../architecture.md); decisions are cited in the code as `S<sprint>-<n>` (S0-2 is decision 2 of `planning/archive/sprint-0.md`).
 

@@ -8,6 +8,8 @@
  * So light scattered once is added up: at each place on the line, the star's light that is left there (Chapman's function, `caught`), times the
  * air, times what is left of it on the way out. Light scattered more than once comes on top by the same factor as in `airLight`, which is Hapke's.
  *
+ * What stands between the star and a place on the line dims its light there (`Lit`; step 14e, `shadows.ts`).
+ *
  * Written twice, here for tests and as the shader's code: change both together.
  */
 
@@ -26,6 +28,7 @@ import {
 } from 'three';
 import type { Rgb } from './bodyLight';
 import { lightWithinEdges, patchShader, replaceChunk } from './shaderPatches';
+import type { Shadows } from './shadows';
 import { CAUGHT, caught, SKY_LIGHT, twilightUniforms, type Twilight } from './twilight';
 
 /** What hazes a world, for `hazeLight`. */
@@ -51,6 +54,10 @@ export interface Sight {
   /** How high over the ground it passes, scale heights; null for one that meets the ground. */
   over: number | null;
 }
+
+/** The share of the star's light that others leave at a place on the line of sight: so many scale heights from where it meets the ground, towards the eye. */
+export type Lit = (s: number) => number;
+const ALL_LIT: Lit = () => 1;
 
 /** Gauss and Legendre's places and weights for eight, by halves (Abramowitz & Stegun, table 25.4). */
 const PLACES = [0.1834346425, 0.5255324099, 0.7966664774, 0.9602898565] as const;
@@ -84,6 +91,7 @@ const way = (cosine: number, tall: number): number => 1 / caught(cosine, tall);
 export function scatteredOnce(
   { tall, gas, dust, low }: Omit<Haze, 'grains'>,
   { up, eye, apart, over }: Sight,
+  lit = ALL_LIT,
 ): { clear: Rgb; gritty: Rgb } {
   const high = over ?? 0;
   const e = over === null ? Math.max(eye, 0) : 0;
@@ -111,10 +119,11 @@ export function scatteredOnce(
     const air = Math.exp(-z);
     // Dust's column goes by its own scale height, and its light by how thick it lies here.
     const grit = dust * Math.exp(-z / low);
+    const share = weight * lit(s);
     const column = way(star, tall) + way(out, tall);
     const hidden = grit * (way(star, tall / low) + way(out, tall / low));
     for (const k of [0, 1, 2] as const) {
-      const left = weight * Math.exp(-gas[k] * air * column - hidden);
+      const left = share * Math.exp(-gas[k] * air * column - hidden);
       clear[k] += left * gas[k] * air;
       gritty[k] += (left * grit) / low;
     }
@@ -136,10 +145,10 @@ const levelOf = ({ gas, dust, low }: Pick<Haze, 'gas' | 'dust' | 'low'>, high: n
  * What the air along a line of sight sends back of a star's light, as a Lambert surface's albedo square to the star would (times the star's light over π), in red,
  * green and blue. `deck`: it is no clear air but the top of a closed cloud or smog of this colour. What it is drawn on is then not ground but more of the same.
  */
-export function hazeLight(haze: Haze, sight: Sight, deck: Rgb | null = null): Rgb {
+export function hazeLight(haze: Haze, sight: Sight, deck: Rgb | null = null, lit = ALL_LIT): Rgb {
   const { tall, grains } = haze;
   const { up, eye, over } = sight;
-  const { clear, gritty } = scatteredOnce(haze, sight);
+  const { clear, gritty } = scatteredOnce(haze, sight, lit);
   const e = over === null ? Math.max(eye, 0) : 0;
   const wayOut = (over === null ? 1 : 2) * way(e, tall);
   const both = way(up, tall) + wayOut;
@@ -152,7 +161,7 @@ export function hazeLight(haze: Haze, sight: Sight, deck: Rgb | null = null): Rg
       given = grainsOf(deck[k]!);
       if (over === null) {
         // Under the top of a cloud there is no end to it: as of even, flat cloud.
-        once += (Math.exp(-level * both) * wayOut) / both;
+        once += (lit(0) * Math.exp(-level * both) * wayOut) / both;
         deep = DEEPEST;
       }
     }
@@ -164,8 +173,13 @@ export function hazeLight(haze: Haze, sight: Sight, deck: Rgb | null = null): Rg
 
 const f = (x: number): string => x.toExponential(9);
 
-/** `hazeLight` in GLSL, after `CAUGHT`: `over` is under 0 for a line that meets the ground, and `deck`'s red for clear air. */
+/** `hazeLight` in GLSL, after `CAUGHT`, and after `Shadows.code` if there may be shadows: `over` is under 0 for a line that meets the ground, and `deck`'s red for clear air. */
 export const HAZE = /* glsl */ `
+#ifndef SHADOWED
+vec3 wholeLight( const in vec3 dimmed ) { return dimmed; }
+void lookFrom( const in vec3 place, const in vec3 toEye ) {}
+float hazeLit( const in float s, const in float tall ) { return 1.0; }
+#endif
 struct Haze { float tall; vec3 gas; vec4 dust; float low; };
 struct HazeSum { vec3 clear; vec3 gritty; };
 float airWay( const in float x, const in float tall ) { return 1.0 / caught( x, tall ); }
@@ -182,7 +196,7 @@ void addHaze( const in Haze h, const in float radius, const in float high, const
     grit = h.dust.a * exp( - z / h.low );
     hidden += grit * ( airWay( star, h.tall / h.low ) + airWay( outward, h.tall / h.low ) );
   }
-  vec3 left = weight * exp( - hidden );
+  vec3 left = weight * hazeLit( s, h.tall ) * exp( - hidden );
   sum.clear += left * h.gas * air;
   sum.gritty += left * grit / h.low;
 }
@@ -227,7 +241,7 @@ vec3 hazeLight( const in Haze h, const in float up, const in float eye, const in
     vec3 lost = ( 1.0 - deck ) / ( 1.0 + deck );
     given = 1.0 - lost * lost;
     if ( ! past ) {
-      once += exp( - min( level * both_, 80.0 ) ) * airWay( e, h.tall ) / both_;
+      once += hazeLit( 0.0, h.tall ) * exp( - min( level * both_, 80.0 ) ) * airWay( e, h.tall ) / both_;
       deep = vec3( ${DEEPEST.toFixed(1)} );
     }
   }
@@ -278,11 +292,13 @@ float airmass( const in float x ) { return 1.0 / ( x + 0.025 * exp( -11.0 * x ) 
 void RE_Direct_Clouds( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
   float up = dot( geometryNormal, directLight.direction );
   float held = caught( up, uTall );
-  if ( held <= ${f(LEAST_HELD)} || directLight.color == vec3( 0.0 ) ) return;
+  vec3 whole = wholeLight( directLight.color );
+  if ( held <= ${f(LEAST_HELD)} || whole == vec3( 0.0 ) ) return;
+  lookFrom( geometryPosition, geometryViewDir );
   float eye = dot( geometryNormal, geometryViewDir );
   Haze haze = Haze( uHazeTall, uHazeGas, uHazeDust, uHazeLow );
   vec3 deck = uDeck > 0.0 ? clamp( material.diffuseColor, 0.0, 0.999 ) : vec3( - 1.0 );
-  reflectedLight.directDiffuse += RECIPROCAL_PI * directLight.color * hazeLight( haze, up, eye, dot( directLight.direction, geometryViewDir ), - 1.0, deck );
+  reflectedLight.directDiffuse += RECIPROCAL_PI * whole * hazeLight( haze, up, eye, dot( directLight.direction, geometryViewDir ), - 1.0, deck );
   if ( uDeck > 0.0 ) return;
   vec3 got = max( up, 0.0 ) + skyLight( up, held, uTall, uSky, uOzone );
   vec3 depth = uHazeGas + uHazeDust.a;
@@ -329,6 +345,7 @@ export function createHazeShell(
   geometry: SphereGeometry,
   { haze, deck, base }: Limb,
   lights: readonly PointLight[],
+  shadows: Shadows,
 ): Mesh<SphereGeometry, ShaderMaterial> {
   const uniforms = {
     ...hazeUniforms(haze),
@@ -337,11 +354,13 @@ export function createHazeShell(
     uRadius: { value: 1 },
     uStars: { value: lights.map(() => new Vector3()) },
     uLights: { value: lights.map(() => new Vector3()) },
+    ...shadows.uniforms,
   };
   const material = new ShaderMaterial({
     vertexShader: SHELL_VERTEX,
     fragmentShader: /* glsl */ `
 #include <common>
+${shadows.code}
 #include <logdepthbuf_pars_fragment>
 uniform vec3 uDeckOf;
 uniform vec3 uCenter;
@@ -360,8 +379,10 @@ void main() {
   vec3 level = nearest / ( b * uRadius );
   Haze haze = Haze( uHazeTall, uHazeGas, uHazeDust, uHazeLow );
   vec3 sum = vec3( 0.0 );
+  lookFrom( uCenter + nearest, - d );
   for ( int k = 0; k < ${lights.length}; k ++ ) {
     if ( uLights[ k ] == vec3( 0.0 ) ) continue;
+    starNow = k;
     sum += uLights[ k ] * hazeLight( haze, dot( level, uStars[ k ] ), 0.0, - dot( d, uStars[ k ] ), max( b - 1.0, 0.0 ) * uHazeTall, uDeckOf );
   }
   // It hides nothing that is far behind it: no alpha.
